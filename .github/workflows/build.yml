@@ -110,34 +110,39 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.QT_STATIC_DIR }}
-          key: qt-static-${{ env.QT_VERSION }}-msvc2022-x64-mt-v1
+          key: qt-static-${{ env.QT_VERSION }}-msvc2022-x64-mt-v2
 
       - name: Build static Qt
         if: steps.qtcache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $v = "${{ env.QT_VERSION }}"
           $mm = ($v -split '\.')[0..1] -join '.'
           $base = "https://download.qt.io/archive/qt/$mm/$v/submodules"
+          $log = "$env:RUNNER_TEMP\qt-build.log"
+          function Run($what, $cmd) {
+            "### $what" | Out-File -Append $log
+            cmd /c "$cmd >> `"$log`" 2>&1"
+            if ($LASTEXITCODE) {
+              # Surface the end of the log as annotations (readable without signing in).
+              Get-Content $log -Tail 40 | ForEach-Object { Write-Output "::error title=$what::$_" }
+              exit $LASTEXITCODE
+            }
+          }
           New-Item -ItemType Directory -Force C:\qs, C:\qb, C:\qbs | Out-Null
           foreach ($m in @("qtbase", "qtsvg")) {
-            curl.exe -sSfL -o "C:\qs\$m.zip" "$base/$m-everywhere-src-$v.zip"
-            tar -xf "C:\qs\$m.zip" -C C:\qs
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Run "download $m" "curl.exe -sSfL -o C:\qs\$m.zip $base/$m-everywhere-src-$v.zip"
+            Run "extract $m" "tar -xf C:\qs\$m.zip -C C:\qs"
           }
           Set-Location C:\qb
-          cmd /c "C:\qs\qtbase-everywhere-src-$v\configure.bat -prefix $env:QT_STATIC_DIR -release -static -static-runtime -optimize-size -nomake examples -nomake tests -no-feature-sql -no-feature-ssl -no-opengl"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build . --parallel
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --install .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Run "configure qtbase" "C:\qs\qtbase-everywhere-src-$v\configure.bat -prefix $env:QT_STATIC_DIR -release -static -static-runtime -nomake examples -nomake tests"
+          Run "build qtbase" "cmake --build . --parallel"
+          Run "install qtbase" "cmake --install ."
           Set-Location C:\qbs
-          cmd /c "$env:QT_STATIC_DIR\bin\qt-configure-module.bat C:\qs\qtsvg-everywhere-src-$v"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build . --parallel
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --install .
+          Run "configure qtsvg" "$env:QT_STATIC_DIR\bin\qt-configure-module.bat C:\qs\qtsvg-everywhere-src-$v"
+          Run "build qtsvg" "cmake --build . --parallel"
+          Run "install qtsvg" "cmake --install ."
 
       - name: Build MyShoot.exe
         shell: pwsh
@@ -145,8 +150,11 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_PREFIX_PATH="$env:QT_STATIC_DIR" `
             -DMYSHOOT_STATIC_MSVC_RUNTIME=ON
-          cmake --build build --parallel
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --parallel 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE) {
+            Get-Content build.log -Tail 40 | ForEach-Object { Write-Output "::error title=build MyShoot::$_" }
+            exit $LASTEXITCODE
+          }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item build\src\MyShoot.exe dist\MyShoot-windows-x64.exe
           # Show what the exe still depends on: only Windows system DLLs.
