@@ -74,9 +74,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Qt 6.8 still links the AGL framework, which current macOS SDKs no
+      # longer ship; newer Qt does not.
       - uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: "6.10.*"
           cache: true
 
       - name: Build
