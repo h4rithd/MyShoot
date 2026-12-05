@@ -35,9 +35,12 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-          cmake --build build --parallel
-          DESTDIR="$PWD/AppDir" cmake --install build
+          set -o pipefail
+          {
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr &&
+            cmake --build build --parallel &&
+            DESTDIR="$PWD/AppDir" cmake --install build
+          } 2>&1 | tee build.log || { tail -n 40 build.log | sed "s/^/::error title=Linux build::/"; exit 1; }
 
       - name: Package AppImage
         env:
@@ -78,11 +81,15 @@ jobs:
 
       - name: Build
         run: |
+          set -o pipefail
           brew install ninja || true
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-          cmake --build build --parallel
-          cmake --build build --target create_dmg
+          fail() { tail -n 40 build.log | sed "s/^/::error title=macOS build::/"; exit 1; }
+          {
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" &&
+            cmake --build build --parallel &&
+            cmake --build build --target create_dmg
+          } 2>&1 | tee build.log || fail
           mkdir -p dist
           mv build/MyShoot-*.dmg dist/MyShoot-macos-universal.dmg
 

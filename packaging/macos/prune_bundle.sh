@@ -13,22 +13,32 @@ if [ -d "$P/imageformats" ]; then
   find "$P/imageformats" -type f ! -name 'libqsvg*' -delete
 fi
 
-REMOVED="QtQuick QtQml QtQmlMeta QtQmlModels QtQmlWorkerScript QtOpenGL QtVirtualKeyboard QtVirtualKeyboardQml QtPdf"
-for fw in $REMOVED; do
-  rm -rf "$F/$fw.framework"
-done
+# Optional Qt frameworks: removed only when nothing left in the bundle links them.
+CANDIDATES="QtQuick QtQml QtQmlMeta QtQmlModels QtQmlWorkerScript QtOpenGL QtVirtualKeyboard QtVirtualKeyboardQml QtPdf"
 
-# Safety check: nothing left in the bundle may link against a removed framework.
-status=0
-while IFS= read -r -d '' bin; do
-  if file "$bin" | grep -q "Mach-O"; then
-    for fw in $REMOVED; do
-      if otool -L "$bin" | grep -q "/$fw.framework/"; then
-        echo "error: $bin still links $fw" >&2
-        status=1
-      fi
-    done
-  fi
-done < <(find "$APP/Contents" -type f -print0)
+linked_by_others() {
+  local fw="$1"
+  while IFS= read -r -d '' bin; do
+    case "$bin" in *"/$fw.framework/"*) continue ;; esac
+    if file "$bin" | grep -q "Mach-O" && otool -L "$bin" | grep -q "/$fw.framework/"; then
+      return 0
+    fi
+  done < <(find "$APP/Contents" -type f -print0)
+  return 1
+}
+
+# Repeat until stable: removing one framework can free another.
+changed=1
+while [ $changed -eq 1 ]; do
+  changed=0
+  for fw in $CANDIDATES; do
+    [ -d "$F/$fw.framework" ] || continue
+    if linked_by_others "$fw"; then
+      continue
+    fi
+    rm -rf "$F/$fw.framework"
+    echo "Removed $fw.framework"
+    changed=1
+  done
+done
 echo "Pruned bundle: $(du -sh "$APP" | cut -f1)"
-exit $status
