@@ -18,7 +18,7 @@ MyShoot 2 is a full rewrite in Rust. It is a new app, written from scratch: no F
 - Preview in the corner after each capture, with Save, Pin and Open.
 - Pin a capture on top of other windows.
 - A new Settings window with five short pages, including shortcuts you can record.
-- Much smaller: the app is about 1.5 MB (was 20 to 50 MB) and uses about 14 MB of memory while idle.
+- Much smaller: 1.8 MB for Windows, 2.1 MB for the macOS DMG and 2.7 MB for the AppImage (1.x was 20 to 30 MB). On macOS it uses about 14 MB of memory while idle (1.x: 19 MB), and memory goes straight back down after each capture.
 
 ## Shortcuts (change them in Settings)
 
