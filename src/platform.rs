@@ -81,9 +81,22 @@ pub fn trim_memory() {
     }
 }
 
-/// Opens a folder or file in the system file manager / default app.
+/// Opens a folder, or a PNG/JPEG file, in the system file manager or viewer.
+/// Nothing else is opened, so a changed setting can never start a program.
 pub fn open_path(p: &Path) {
     if !p.is_absolute() {
+        return;
+    }
+    let is_image = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg"))
+        .unwrap_or(false);
+    let ok = match std::fs::metadata(p) {
+        Ok(m) => m.is_dir() || (m.is_file() && is_image),
+        Err(_) => false,
+    };
+    if !ok {
         return;
     }
     #[cfg(target_os = "macos")]

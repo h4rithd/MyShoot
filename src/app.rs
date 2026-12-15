@@ -81,6 +81,32 @@ impl App {
         }
     }
 
+    /// Self test: create the tray icon and report whether it worked.
+    pub fn test_tray(&mut self) -> bool {
+        self.tray = crate::tray::Tray::new(self.proxy.clone(), &self.cfg);
+        let ok = self.tray.is_some();
+        self.tray = None;
+        ok
+    }
+
+    /// Self test: register test shortcuts and return any errors.
+    pub fn test_hotkeys(&mut self) -> Vec<String> {
+        let mut cfg = Config::default();
+        // Unusual combinations, so a running app's own shortcuts do not clash.
+        cfg.hotkeys = [
+            "shift+alt+control+F7".into(),
+            "shift+alt+control+F8".into(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ];
+        let mut hk = Hotkeys::new();
+        hk.apply(&cfg);
+        let errs = hk.errors.values().cloned().collect();
+        hk.apply(&Config { hotkeys: Default::default(), ..cfg });
+        errs
+    }
+
     pub fn drop_font(&mut self) {
         self.font = None;
     }

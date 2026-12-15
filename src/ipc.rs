@@ -51,6 +51,17 @@ impl Command {
 
 const MAX_MSG: usize = 32;
 
+/// A different channel name for `--selftest`, so a test never talks to a running MyShoot.
+static SUFFIX: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+pub fn use_test_channel() {
+    let _ = SUFFIX.set("-selftest");
+}
+
+fn suffix() -> &'static str {
+    SUFFIX.get().copied().unwrap_or("")
+}
+
 fn decode(buf: &[u8]) -> Option<Command> {
     let s = std::str::from_utf8(buf).ok()?;
     let word = s.split('\n').next()?;
@@ -92,7 +103,7 @@ mod sys {
         if meta.uid() != uid || meta.mode() & 0o022 != 0 {
             return None;
         }
-        Some(dir.join("myshoot.sock"))
+        Some(dir.join(format!("myshoot{}.sock", super::suffix())))
     }
 
     pub fn send(cmd: Command) -> bool {
@@ -189,7 +200,7 @@ mod sys {
             .filter(|c| c.is_ascii_alphanumeric())
             .take(32)
             .collect();
-        wide(std::ffi::OsStr::new(&format!(r"\\.\pipe\MyShoot.{session}.{user}")))
+        wide(std::ffi::OsStr::new(&format!(r"\\.\pipe\MyShoot.{session}.{user}{}", super::suffix())))
     }
 
     pub fn send(cmd: Command) -> bool {
@@ -223,9 +234,42 @@ mod sys {
     struct SendSa(SECURITY_ATTRIBUTES);
     unsafe impl Send for SendSa {}
 
-    /// Only the owner (this user) and the system may use the pipe.
+    /// The current user's SID as text, like `S-1-5-21-...`.
+    fn user_sid() -> Option<String> {
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        unsafe {
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return None;
+            }
+            let mut buf = vec![0u64; 64]; // 512 bytes, aligned for TOKEN_USER
+            let mut needed = 0u32;
+            let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as *mut c_void, 512, &mut needed);
+            CloseHandle(token);
+            if ok == 0 {
+                return None;
+            }
+            let tu = &*(buf.as_ptr() as *const TOKEN_USER);
+            let mut s: windows_sys::core::PWSTR = std::ptr::null_mut();
+            if ConvertSidToStringSidW(tu.User.Sid, &mut s) == 0 || s.is_null() {
+                return None;
+            }
+            let mut len = 0;
+            while *s.add(len) != 0 {
+                len += 1;
+            }
+            let out = String::from_utf16(std::slice::from_raw_parts(s, len)).ok();
+            LocalFree(s as *mut c_void);
+            out.filter(|v| v.starts_with("S-") && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        }
+    }
+
+    /// Only this user (by SID) and the system may use the pipe.
     fn owner_only() -> Option<SECURITY_ATTRIBUTES> {
-        let sddl = wide(std::ffi::OsStr::new("D:P(A;;GA;;;OW)(A;;GA;;;SY)"));
+        let sid = user_sid()?;
+        let sddl = wide(std::ffi::OsStr::new(&format!("D:P(A;;GA;;;{sid})(A;;GA;;;SY)")));
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         let ok = unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut sd, std::ptr::null_mut())

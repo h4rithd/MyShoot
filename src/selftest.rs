@@ -127,6 +127,13 @@ pub fn run(app: &mut App, el: &ActiveEventLoop) {
                 let back = crate::output::decode_png(std::io::Cursor::new(bytes));
                 check(back.map(|b| b.width() == out.width()).unwrap_or(false), "PNG reads back");
             }
+            // Only on CI: this replaces whatever is on the clipboard.
+            if std::env::var_os("CI").is_some() {
+                let png = crate::output::encode_png(&img).unwrap_or_default();
+                let mut cb = crate::output::Clipboard::default();
+                check(cb.set_image(&img, &png).is_ok(), "copied the image to the clipboard");
+                check(cb.set_text("#0EA5E9").is_ok(), "copied text to the clipboard");
+            }
             let mut cfg = app.cfg.clone();
             let dir = std::env::temp_dir().join(format!("myshoot-selftest-{}", std::process::id()));
             cfg.save_dir = dir.clone();
@@ -139,6 +146,29 @@ pub fn run(app: &mut App, el: &ActiveEventLoop) {
             check(app.pins.len() == 1, "opened a pinned image");
             app.pins.clear();
         }
+    }
+
+    // Tray icon and global shortcuts (Linux has no tray without a desktop session).
+    let tray_ok = app.test_tray();
+    check(tray_ok || cfg!(target_os = "linux"), &format!("created the tray icon ({tray_ok})"));
+    let hk = app.test_hotkeys();
+    check(hk.is_empty() || cfg!(target_os = "linux"), &format!("registered global shortcuts {hk:?}"));
+
+    // Single-instance channel: listen, send one command, check it arrives.
+    {
+        crate::ipc::use_test_channel();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let listener = crate::ipc::listen(move |c| {
+            if let Ok(t) = tx.lock() {
+                let _ = t.send(c);
+            }
+        });
+        check(listener.is_ok(), &format!("opened the private command channel {:?}", listener.as_ref().err()));
+        let sent = crate::ipc::send(crate::ipc::Command::Show);
+        let got = rx.recv_timeout(std::time::Duration::from_secs(5)).ok();
+        check(sent && got == Some(crate::ipc::Command::Show), "a second launch can reach the running app");
+        drop(listener);
     }
 
     app.show_toast(el, None, "Self test".into(), "Toast window".into(), vec![crate::toast::ToastBtn::Close], 2);
@@ -174,6 +204,7 @@ pub fn run(app: &mut App, el: &ActiveEventLoop) {
 }
 
 pub fn finish(app: &mut App, el: &ActiveEventLoop) {
+    app.selftest_end = None;
     app.drop_font();
     crate::platform::trim_memory();
     let mem = crate::platform::memory_bytes().unwrap_or(0);

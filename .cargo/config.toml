@@ -1,7 +1,9 @@
 # Windows: link the C runtime statically, so MyShoot.exe is one file that
 # runs on any Windows 10/11 PC without installing anything.
+# /DEPENDENTLOADFLAG:0x800 makes Windows load system DLLs only from System32,
+# so a fake DLL dropped next to the exe (for example in Downloads) is never used.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
 
 [target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
