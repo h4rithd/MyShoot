@@ -171,7 +171,7 @@ mod sys {
     use std::ffi::c_void;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, LocalFree, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_WRITE, HANDLE,
+        CloseHandle, GetLastError, LocalFree, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_WRITE, HANDLE,
         INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
@@ -319,8 +319,10 @@ mod sys {
                 let sa = sa;
                 let mut h = h;
                 loop {
+                    // ERROR_PIPE_CONNECTED: the client came before we started waiting.
+                    // ERROR_NO_DATA: it already wrote and left; its message is still readable.
                     let connected = unsafe { ConnectNamedPipe(h.0, std::ptr::null_mut()) } != 0
-                        || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+                        || matches!(unsafe { GetLastError() }, ERROR_PIPE_CONNECTED | ERROR_NO_DATA);
                     if connected {
                         let mut buf = [0u8; MAX_MSG];
                         let mut n = 0u32;

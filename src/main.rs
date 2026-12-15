@@ -89,11 +89,9 @@ fn main() {
 
     if !selftest {
         // Already running? Hand the command over and stop here.
-        let msg = cmd.unwrap_or(if autostart { Command::Show } else { Command::Settings });
-        if !(autostart && cmd.is_none()) && ipc::send(msg) {
-            return;
-        }
-        if autostart && cmd.is_none() && ipc::send(Command::Show) {
+        // A plain second launch sends "show" (opens Settings, unless the app has only
+        // just started, so two login entries never pop up a window).
+        if ipc::send(cmd.unwrap_or(Command::Show)) {
             return;
         }
         if cmd == Some(Command::Quit) {
@@ -130,7 +128,7 @@ fn main() {
         }) {
             Ok(l) => app.set_ipc(l),
             Err(e) => {
-                if ipc::send(cmd.unwrap_or(Command::Settings)) {
+                if ipc::send(cmd.unwrap_or(Command::Show)) {
                     return;
                 }
                 eprintln!("MyShoot: {e} (continuing without single-instance support)");

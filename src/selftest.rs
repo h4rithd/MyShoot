@@ -167,7 +167,12 @@ pub fn run(app: &mut App, el: &ActiveEventLoop) {
         check(listener.is_ok(), &format!("opened the private command channel {:?}", listener.as_ref().err()));
         let sent = crate::ipc::send(crate::ipc::Command::Show);
         let got = rx.recv_timeout(std::time::Duration::from_secs(5)).ok();
-        check(sent && got == Some(crate::ipc::Command::Show), "a second launch can reach the running app");
+        check(sent && got == Some(crate::ipc::Command::Show), &format!("a second launch can reach the running app (sent {sent}, got {got:?})"));
+        // And again once the listener is waiting, like a real second launch.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let sent2 = crate::ipc::send(crate::ipc::Command::Area);
+        let got2 = rx.recv_timeout(std::time::Duration::from_secs(5)).ok();
+        check(sent2 && got2 == Some(crate::ipc::Command::Area), &format!("a later launch can reach it too (sent {sent2}, got {got2:?})"));
         drop(listener);
     }
 

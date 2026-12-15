@@ -53,6 +53,7 @@ pub struct App {
     last_saved: Option<std::path::PathBuf>,
     pub selftest: Option<crate::selftest::State>,
     pub selftest_end: Option<Instant>,
+    started_at: Instant,
 }
 
 impl App {
@@ -78,6 +79,7 @@ impl App {
             last_saved: None,
             selftest: None,
             selftest_end: None,
+            started_at: Instant::now(),
         }
     }
 
@@ -200,7 +202,12 @@ impl App {
                 }
                 None => self.show_toast(el, None, "No capture yet".into(), "Take a screenshot first.".into(), Vec::new(), 4),
             },
-            Command::Settings | Command::Show => self.open_settings(el),
+            Command::Settings => self.open_settings(el),
+            Command::Show => {
+                if self.started_at.elapsed() > Duration::from_secs(20) {
+                    self.open_settings(el);
+                }
+            }
             Command::OpenFolder => {
                 let _ = std::fs::create_dir_all(&self.cfg.save_dir);
                 platform::open_path(&self.cfg.save_dir);
