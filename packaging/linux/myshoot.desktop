@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=MyShoot
+GenericName=Screenshot tool
+Comment=Small screenshot tool that lives in the system tray
+Keywords=screenshot;capture;clipboard;annotate;
+Exec=myshoot
+Icon=myshoot
+Terminal=false
+Categories=Graphics;Utility;
+StartupNotify=false
+Actions=Capture;Settings;
+
+[Desktop Action Capture]
+Name=Capture area
+Exec=myshoot capture
+
+[Desktop Action Settings]
+Name=Settings
+Exec=myshoot settings

@@ -1,0 +1,56 @@
+[package]
+name = "myshoot"
+version = "2.0.0"
+edition = "2021"
+authors = ["Harith Dilshan"]
+description = "A tiny menu bar screenshot tool"
+license = "GPL-3.0-only"
+repository = "https://github.com/h4rithd/MyShoot"
+publish = false
+build = "build.rs"
+rust-version = "1.80"
+
+[dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+png = "0.18"
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
+global-hotkey = "0.6"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tray-icon = { version = "0.19", default-features = false }
+
+[target.'cfg(windows)'.dependencies.arboard]
+version = "3"
+default-features = false
+features = ["image-data"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+x11rb = "0.13"
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
+objc2-foundation = { version = "0.2", features = ["NSString", "NSGeometry"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_IO", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_UI_Shell", "Win32_System_ProcessStatus", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Com", "Win32_System_SystemInformation", "Win32_System_RemoteDesktop", "Win32_System_Memory", "Win32_System_Console"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
