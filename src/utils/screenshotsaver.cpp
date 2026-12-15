@@ -8,58 +8,41 @@
 #include "utils/desktopinfo.h"
 #include "utils/globalvalues.h"
 
-#include <QByteArray>
+#include <QApplication>
+#include <QBuffer>
+#include <QClipboard>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QImageWriter>
+#include <QMimeData>
 #include <QPixmap>
-#include <QProcess>
+#include <QPointer>
+#include <QTimer>
 
 #if USE_WAYLAND_CLIPBOARD
 #include <KSystemClipboard>
 #endif
 
-#include <QApplication>
-#include <QBuffer>
-#include <QClipboard>
-#include <QGuiApplication>
-#include <QMessageBox>
-#include <QMimeData>
-#include <QPointer>
-#include <QStandardPaths>
-#include <QTimer>
-#include <qimagewriter.h>
-#include <qmimedatabase.h>
 #if defined(Q_OS_MACOS)
-#include "widgets/capture/capturewidget.h"
 #include <QUtiMimeConverter>
 
 namespace {
-// Qt has no native pasteboard mapping for image/png or image/jpeg, so it
-// publishes them under com.trolltech.anymime.*, which only Qt apps can read.
-// This converter exposes the encoded bytes as public.png / public.jpeg.
-class EncodedImageUtiConverter : public QUtiMimeConverter
+// Qt has no native pasteboard mapping for image/png, so it would publish it
+// under com.trolltech.anymime.*, which only Qt apps can read. This converter
+// exposes the encoded bytes as public.png.
+class PngUtiConverter : public QUtiMimeConverter
 {
 public:
     QString utiForMime(const QString& mime) const override
     {
-        if (mime == QLatin1String("image/png")) {
-            return QStringLiteral("public.png");
-        }
-        if (mime == QLatin1String("image/jpeg")) {
-            return QStringLiteral("public.jpeg");
-        }
-        return {};
+        return mime == QLatin1String("image/png") ? QStringLiteral("public.png")
+                                                  : QString();
     }
 
     QString mimeForUti(const QString& uti) const override
     {
-        if (uti == QLatin1String("public.png")) {
-            return QStringLiteral("image/png");
-        }
-        if (uti == QLatin1String("public.jpeg")) {
-            return QStringLiteral("image/jpeg");
-        }
-        return {};
+        return uti == QLatin1String("public.png") ? QStringLiteral("image/png")
+                                                  : QString();
     }
 
     QList<QByteArray> convertFromMime(const QString& mime,
@@ -85,57 +68,49 @@ public:
 
 // Converters must be created after QGuiApplication; the instance registers
 // itself globally and lives for the rest of the process.
-void ensureEncodedImageUtiConverter()
+void ensurePngUtiConverter()
 {
-    static EncodedImageUtiConverter converter;
+    static PngUtiConverter converter;
 }
 } // namespace
 #endif
 
+// Put the capture on the clipboard as lossless PNG bytes (native resolution).
 void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
 {
+    const QImage image = capture.toImage();
     QByteArray array;
     QBuffer buffer{ &array };
     QImageWriter imageWriter{ &buffer, imageType.toUpper().toUtf8() };
-    imageWriter.write(capture.toImage());
-
-    QPixmap formattedPixmap;
-    bool isLoaded =
-      formattedPixmap.loadFromData(reinterpret_cast<uchar*>(array.data()),
-                                   array.size(),
-                                   imageType.toUpper().toUtf8());
-    if (isLoaded) {
-
-        auto* mimeData = new QMimeData();
-
-#if defined(Q_OS_MACOS)
-        // Publish the encoded bytes first (as public.png / public.jpeg) so
-        // apps pick them over TIFF, then setImageData for a public.tiff
-        // fallback that macOS can always access.
-        ensureEncodedImageUtiConverter();
-        mimeData->setData("image/" + imageType, array);
-        mimeData->setImageData(formattedPixmap.toImage());
-        QApplication::clipboard()->setMimeData(mimeData);
-#elif defined(USE_WAYLAND_CLIPBOARD)
-        if (QGuiApplication::platformName() == "wayland") {
-            mimeData->setImageData(formattedPixmap.toImage());
-            mimeData->setData(QStringLiteral("x-kde-force-image-copy"),
-                              QByteArray());
-            KSystemClipboard::instance()->setMimeData(mimeData,
-                                                      QClipboard::Clipboard);
-        } else {
-            mimeData->setData("image/" + imageType, array);
-            QApplication::clipboard()->setMimeData(mimeData);
-        }
-#else
-        mimeData->setData("image/" + imageType, array);
-        QApplication::clipboard()->setMimeData(mimeData);
-#endif
-
-    } else {
+    if (!imageWriter.write(image)) {
         AbstractLogger::error()
           << QObject::tr("Error while saving to clipboard");
+        return;
     }
+
+    auto* mimeData = new QMimeData();
+#if defined(Q_OS_MACOS)
+    // Publish the encoded bytes first (as public.png) so apps pick them over
+    // TIFF, then setImageData for a public.tiff fallback.
+    ensurePngUtiConverter();
+    mimeData->setData("image/" + imageType, array);
+    mimeData->setImageData(image);
+    QApplication::clipboard()->setMimeData(mimeData);
+#elif defined(USE_WAYLAND_CLIPBOARD)
+    if (QGuiApplication::platformName() == "wayland") {
+        mimeData->setImageData(image);
+        mimeData->setData(QStringLiteral("x-kde-force-image-copy"),
+                          QByteArray());
+        KSystemClipboard::instance()->setMimeData(mimeData,
+                                                  QClipboard::Clipboard);
+    } else {
+        mimeData->setData("image/" + imageType, array);
+        QApplication::clipboard()->setMimeData(mimeData);
+    }
+#else
+    mimeData->setData("image/" + imageType, array);
+    QApplication::clipboard()->setMimeData(mimeData);
+#endif
 }
 
 // If data is saved to the clipboard before the notification is sent via
@@ -143,12 +118,17 @@ void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
 void saveToClipboard(const QPixmap& capture)
 {
     // MyShoot never writes screenshots to disk: clipboard only.
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // No pop-up for every capture here; errors still notify.
+    AbstractLogger::info(AbstractLogger::Stderr)
+      << QObject::tr("Screenshot copied to clipboard.");
+#else
     AbstractLogger() << QObject::tr("Screenshot copied to clipboard.");
+#endif
 #if defined(Q_OS_MACOS)
     // On macOS, setPixmap uses lazy clipboard which fails when the
     // process exits ("Cannot keep promise"). Always use serialized bytes.
-    saveToClipboardMime(capture,
-                        "png");
+    saveToClipboardMime(capture, "png");
 #else
 #if defined(Q_OS_UNIX)
     if (DesktopInfo().waylandDetected()) {

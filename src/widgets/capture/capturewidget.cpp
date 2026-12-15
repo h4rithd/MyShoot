@@ -99,10 +99,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     ScreenGrabber grabber;
     QScreen* selectedScreen = nullptr;
 
-#if (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
-    // Top left of the whole set of screens
-    QPoint topLeft(0, 0);
-#endif
     if (fullScreen) {
         bool ok = true;
         int preSelectedMonitor;
@@ -122,28 +118,13 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         selectedScreen = grabber.getSelectedScreen();
 
 #if defined(Q_OS_WIN)
-#if !defined(FLAMESHOT_DEBUG_CAPTURE)
         setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                        Qt::SubWindow // Hides the taskbar icon
         );
-#endif
-        // Position the window at the selected screen's position
-        // (or the topLeft of all screens if no specific screen was selected)
-        if (selectedScreen) {
-            move(selectedScreen->geometry().topLeft());
-        } else {
-            for (QScreen* const screen : QGuiApplication::screens()) {
-                QPoint topLeftScreen = screen->geometry().topLeft();
-
-                if (topLeftScreen.x() < topLeft.x()) {
-                    topLeft.setX(topLeftScreen.x());
-                }
-                if (topLeftScreen.y() < topLeft.y()) {
-                    topLeft.setY(topLeftScreen.y());
-                }
-            }
-            move(topLeft);
+        if (selectedScreen == nullptr) {
+            selectedScreen = QGuiApplication::primaryScreen();
         }
+        move(selectedScreen->geometry().topLeft());
         // On Windows, account for DPR when sizing the window
         QSize windowSize = pixmap().size();
         if (pixmap().devicePixelRatio() > 1.0) {
@@ -152,7 +133,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         }
         resize(windowSize);
 
-        if (selectedScreen != nullptr && windowHandle()) {
+        if (windowHandle()) {
             windowHandle()->setScreen(selectedScreen);
         }
 #elif defined(Q_OS_MACOS)
@@ -167,8 +148,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         resize(currentScreen->size());
 // LINUX
 #else
-// Call cmake with -DFLAMESHOT_DEBUG_CAPTURE=ON to enable easier debugging
-#if !defined(FLAMESHOT_DEBUG_CAPTURE)
         if (DesktopInfo().waylandDetected()) {
             setWindowFlags(Qt::BypassWindowManagerHint |
                            Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
@@ -179,7 +158,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
             setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                            Qt::Tool);
         }
-#endif
 
         // Always display on the selected screen (not spanning entire desktop)
         if (selectedScreen == nullptr) {
@@ -189,7 +167,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         move(screenGeom.topLeft());
         resize(screenGeom.size());
 
-        if (selectedScreen != nullptr && windowHandle()) {
+        if (windowHandle()) {
             windowHandle()->setScreen(selectedScreen);
         }
         m_selectedScreen = selectedScreen;

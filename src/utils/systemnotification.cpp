@@ -61,11 +61,14 @@ void SystemNotification::sendMessage(const QString& text,
     }
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // Queued to avoid recursive static initialization of Flameshot and
+    // ConfigHandler. The arguments are captured by value and the call is tied
+    // to qApp: SystemNotification is usually a temporary, so capturing
+    // references or using `this` as the context left the queued call with
+    // dangling references (and it was silently dropped).
     QMetaObject::invokeMethod(
-      this,
-      [&]() {
-          // The call is queued to avoid recursive static initialization of
-          // Flameshot and ConfigHandler.
+      qApp,
+      [text, title, timeout]() {
           if (FlameshotDaemon::instance())
               FlameshotDaemon::instance()->sendTrayNotification(
                 text, title, timeout);

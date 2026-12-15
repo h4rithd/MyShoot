@@ -21,34 +21,46 @@
 #endif
 
 #if defined(Q_OS_MACOS)
-#include <QWindow>
+#include <CoreGraphics/CoreGraphics.h>
 #include <objc/message.h>
 
 namespace {
 
-constexpr long NSApplicationActivationPolicyRegular = 0;
 constexpr long NSApplicationActivationPolicyAccessory = 1;
 
-void setActivationPolicy(long policy)
+id sharedNSApp()
 {
     auto sharedApp = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend);
+    return sharedApp(reinterpret_cast<id>(objc_getClass("NSApplication")),
+                     sel_registerName("sharedApplication"));
+}
+
+// MyShoot lives only in the menu bar. LSUIElement in Info.plist already keeps
+// it out of the Dock and the app switcher; setting the policy at runtime too
+// covers a binary started outside its bundle. The policy is never switched
+// back to "regular", so no window can make a Dock icon appear.
+void makeMenuBarOnlyApp()
+{
     auto setPolicy = reinterpret_cast<void (*)(id, SEL, long)>(objc_msgSend);
-    id nsApp = sharedApp(reinterpret_cast<id>(objc_getClass("NSApplication")),
-                         sel_registerName("sharedApplication"));
-    setPolicy(nsApp, sel_registerName("setActivationPolicy:"), policy);
+    setPolicy(sharedNSApp(),
+              sel_registerName("setActivationPolicy:"),
+              NSApplicationActivationPolicyAccessory);
 }
 
-void setActivationPolicyRegular()
+// An accessory app is not brought to the front when it opens a window, so
+// activate it explicitly before showing Settings or a dialog.
+void bringAppToFront()
 {
-    setActivationPolicy(NSApplicationActivationPolicyRegular);
+    id app = sharedNSApp();
+    auto responds = reinterpret_cast<BOOL (*)(id, SEL, SEL)>(objc_msgSend);
+    SEL activate = sel_registerName("activate"); // macOS 14+
+    if (responds(app, sel_registerName("respondsToSelector:"), activate)) {
+        reinterpret_cast<void (*)(id, SEL)>(objc_msgSend)(app, activate);
+    } else {
+        reinterpret_cast<void (*)(id, SEL, BOOL)>(objc_msgSend)(
+          app, sel_registerName("activateIgnoringOtherApps:"), YES);
+    }
 }
-
-void setActivationPolicyAccessory()
-{
-    setActivationPolicy(NSApplicationActivationPolicyAccessory);
-}
-
-constexpr const char* visibleInDockProperty = "_visibleInDock";
 
 // NSMainMenuWindowLevel (24) + 2: above the menu bar, its status items and
 // the Dock, but below pop-up menus so Qt menus remain visible.
@@ -68,8 +80,6 @@ void raiseAboveMenuBar(QWidget* widget)
 }
 
 } // namespace
-
-#include <CoreGraphics/CoreGraphics.h>
 #endif
 
 #include "config/cacheutils.h"
@@ -81,22 +91,13 @@ void raiseAboveMenuBar(QWidget* widget)
 #include "utils/screengrabber.h"
 #include "widgets/capture/capturewidget.h"
 
-
 #include <QApplication>
-#include <QBuffer>
-#include <QDebug>
-#include <QFile>
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QUrl>
-#include <QThread>
-#include <QTimer>
-#include <QVersionNumber>
-
-#if defined(Q_OS_MACOS)
 #include <QScreen>
-#endif
+#include <QThread>
+#include <QUrl>
 
 namespace {
 // A capture holds a few full-resolution copies of the screen. Once the capture
@@ -123,9 +124,10 @@ Flameshot::Flameshot()
   , m_hotkeyCapture(nullptr)
 #endif
 {
-    QString StyleSheet = CaptureButton::globalStyleSheet();
-    qApp->setStyleSheet(StyleSheet);
-
+    qApp->setStyleSheet(CaptureButton::globalStyleSheet());
+#if defined(Q_OS_MACOS)
+    makeMenuBarOnlyApp();
+#endif
 }
 
 /**
@@ -186,6 +188,7 @@ bool ensureScreenRecordingPermission()
     }
     CGRequestScreenCaptureAccess();
 
+    bringAppToFront();
     QMessageBox box;
     box.setIcon(QMessageBox::Information);
     box.setWindowTitle(QObject::tr("MyShoot"));
@@ -241,7 +244,7 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
 #endif
 
     if (nullptr == m_captureWindow) {
-        // TODO is this unnecessary now?
+        // Close any open modal dialog first (it would block the capture).
         int timeout = 5000; // 5 seconds
         const int delay = 100;
         QWidget* modalWidget = nullptr;
@@ -254,7 +257,7 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
             modalWidget->deleteLater();
             QThread::msleep(delay);
         }
-        if (0 == timeout) {
+        if (timeout < 0) {
             QMessageBox::warning(
               nullptr, tr("Error"), tr("Unable to close active modal widgets"));
             return nullptr;
@@ -274,6 +277,7 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
             m_captureWindow->show();
             raiseAboveMenuBar(m_captureWindow);
         }
+        bringAppToFront();
         m_captureWindow->activateWindow();
         m_captureWindow->raise();
 #else
@@ -302,49 +306,13 @@ void Flameshot::config()
         QScreen* currentScreen = QGuiAppCurrentScreen().currentScreen();
         position.moveCenter(currentScreen->availableGeometry().center());
         m_configWindow->move(position.topLeft());
+    }
 #if defined(Q_OS_MACOS)
-        showDockIcon(m_configWindow);
+    bringAppToFront();
 #endif
-    }
+    m_configWindow->raise();
+    m_configWindow->activateWindow();
 }
-
-#if defined(Q_OS_MACOS)
-void Flameshot::onWindowVisibilityChanged(QWindow::Visibility newVisibility)
-{
-    auto* qw = qobject_cast<QWindow*>(sender());
-    if (!qw) {
-        return;
-    }
-
-    if (newVisibility == QWindow::Hidden) {
-        qw->setProperty(visibleInDockProperty, false);
-        --m_dockIconVisibleCount;
-        if (m_dockIconVisibleCount == 0) {
-            setActivationPolicyAccessory();
-        }
-    } else {
-        bool windowTrackedInDock = qw->property(visibleInDockProperty).toBool();
-        if (!windowTrackedInDock) {
-            qw->setProperty(visibleInDockProperty, true);
-            ++m_dockIconVisibleCount;
-            setActivationPolicyRegular();
-        }
-    }
-}
-
-void Flameshot::showDockIcon(QWidget* w)
-{
-    QWindow* qw = w->windowHandle();
-    if (!qw) {
-        return;
-    }
-
-    connect(qw,
-            &QWindow::visibilityChanged,
-            this,
-            &Flameshot::onWindowVisibilityChanged);
-}
-#endif
 
 void Flameshot::setOrigin(Origin origin)
 {

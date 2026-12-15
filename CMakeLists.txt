@@ -3,7 +3,14 @@ cmake_minimum_required(VERSION 3.22)
 # MyShoot: a minimal, offline, clipboard-only screenshot tool.
 # Inspired by and derived from Flameshot (https://github.com/flameshot-org/flameshot).
 
-set(MYSHOOT_VERSION 1.0.0)
+set(MYSHOOT_VERSION 1.0.1)
+
+# Must be set before project(): afterwards the empty cache entry created by
+# project() wins and the binary is stamped with the build machine's macOS
+# version (the 1.0.0 release only ran on macOS 26). Qt 6.10 needs macOS 13.
+if(APPLE)
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
+endif()
 
 project(
   myshoot
@@ -34,10 +41,6 @@ if(MSVC)
   add_link_options(/GUARD:CF)
 endif()
 
-if(APPLE)
-  set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
-endif()
-
 if(WIN32)
   add_definitions(-DMYSHOOT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR})
   add_definitions(-DMYSHOOT_VERSION_MINOR=${PROJECT_VERSION_MINOR})
@@ -51,7 +54,6 @@ if(USE_PORTABLE_CONFIG)
   add_compile_definitions(USE_PORTABLE_CONFIG)
 endif()
 
-option(FLAMESHOT_DEBUG_CAPTURE "Enable mode to make debugging capture easier" OFF)
 option(USE_WAYLAND_CLIPBOARD "Use KF GuiAddons Wayland clipboard" OFF)
 option(MYSHOOT_X11_HOTKEY "Register the global hotkey on Linux/X11" ON)
 
@@ -72,7 +74,8 @@ set(KDSingleApplication_STATIC ON CACHE BOOL "")
 FetchContent_Declare(
   kdsingleApplication
   GIT_REPOSITORY https://github.com/KDAB/KDSingleApplication.git
-  GIT_TAG v1.2.1)
+  GIT_TAG b63420aebb78df20e37310bb090f075990a5a4f6 # v1.2.1
+)
 FetchContent_MakeAvailable(kdsingleApplication)
 
 include(cmake/StaticAnalyzers.cmake)

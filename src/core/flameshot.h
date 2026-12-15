@@ -13,7 +13,6 @@
 #include <QObject>
 #include <QPointer>
 #include <QVersionNumber>
-#include <QWindow>
 
 class ConfigWindow;
 class QWidget;
@@ -76,15 +75,6 @@ private:
 
     QPointer<CaptureWidget> m_captureWindow;
     QPointer<ConfigWindow> m_configWindow;
-
-#if defined(Q_OS_MACOS)
-public:
-    void showDockIcon(QWidget* window);
-
-private:
-    void onWindowVisibilityChanged(QWindow::Visibility newVisibility);
-    int m_dockIconVisibleCount = 0;
-#endif
 
 #if defined(MYSHOOT_USE_QHOTKEY)
     QHotkey* m_hotkeyCapture;

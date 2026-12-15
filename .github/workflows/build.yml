@@ -18,7 +18,9 @@ jobs:
     name: Linux (AppImage)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: |
@@ -28,7 +30,7 @@ jobs:
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-xinerama0 libgl1-mesa-dev libfuse2 file
 
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -49,8 +51,13 @@ jobs:
           LINUXDEPLOY_OUTPUT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
           EXTRA_QT_PLUGINS: "svg"
         run: |
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          # Pinned releases, verified by hash (not the moving "continuous" tag).
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage
+          sha256sum -c - <<'SUMS'
+          c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  linuxdeploy-x86_64.AppImage
+          15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724  linuxdeploy-plugin-qt-x86_64.AppImage
+          SUMS
           chmod +x linuxdeploy*.AppImage
           ./linuxdeploy-x86_64.AppImage --appdir AppDir \
             --desktop-file AppDir/usr/share/applications/io.github.myshoot.MyShoot.desktop \
@@ -63,7 +70,7 @@ jobs:
           mkdir -p dist
           mv MyShoot*.AppImage dist/MyShoot-x86_64.AppImage
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MyShoot-linux-x86_64
           path: dist/*.AppImage
@@ -72,11 +79,13 @@ jobs:
     name: macOS (DMG, universal)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       # Qt 6.8 still links the AGL framework, which current macOS SDKs no
       # longer ship; newer Qt does not.
-      - uses: jurplel/install-qt-action@v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           version: "6.10.*"
           cache: true
@@ -95,7 +104,19 @@ jobs:
           mkdir -p dist
           mv build/MyShoot-*.dmg dist/MyShoot-macos-universal.dmg
 
-      - uses: actions/upload-artifact@v4
+      - name: Check the app bundle
+        run: |
+          set -euo pipefail
+          APP=build/src/MyShoot.app
+          # Menu-bar only (no Dock icon) and runs on macOS 13+.
+          test "$(plutil -extract LSUIElement raw "$APP/Contents/Info.plist")" = "true"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")" = "13.0"
+          minos=$(vtool -show-build "$APP/Contents/MacOS/MyShoot" | awk '/minos/ {print $2}' | sort -u)
+          echo "minos: $minos"
+          test "$minos" = "13.0"
+          lipo "$APP/Contents/MacOS/MyShoot" -verify_arch arm64 x86_64
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MyShoot-macos
           path: dist/*.dmg
@@ -106,9 +127,11 @@ jobs:
     env:
       QT_STATIC_DIR: C:\qt-static
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: x64
 
@@ -116,7 +139,7 @@ jobs:
       # installer. Building it takes a while, so it is cached between runs.
       - name: Cache static Qt
         id: qtcache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.QT_STATIC_DIR }}
           key: qt-static-${{ env.QT_VERSION }}-msvc2022-x64-mt-v2
@@ -140,8 +163,15 @@ jobs:
             }
           }
           New-Item -ItemType Directory -Force C:\qs, C:\qb, C:\qbs | Out-Null
+          # SHA-256 of the Qt ${{ env.QT_VERSION }} sources (from download.qt.io).
+          $sums = @{
+            "qtbase" = "992bf7766e214a341ef793eb3665fb784787d2fd666955f5f507f4c6f1f770dd"
+            "qtsvg"  = "90643c1ba05245abedc2bcd9d4f745568dc27a1b37dd3ba861fd19d8ac6a7c46"
+          }
           foreach ($m in @("qtbase", "qtsvg")) {
             Run "download $m" "curl.exe -sSfL -o C:\qs\$m.zip $base/$m-everywhere-src-$v.zip"
+            $h = (Get-FileHash -Algorithm SHA256 "C:\qs\$m.zip").Hash.ToLower()
+            if ($h -ne $sums[$m]) { Write-Output "::error title=download $m::checksum mismatch ($h)"; exit 1 }
             Run "extract $m" "tar -xf C:\qs\$m.zip -C C:\qs"
           }
           Set-Location C:\qb
@@ -169,7 +199,7 @@ jobs:
           # Show what the exe still depends on: only Windows system DLLs.
           dumpbin /dependents dist\MyShoot-windows-x64.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MyShoot-windows-x64
           path: dist/MyShoot-windows-x64.exe
@@ -182,12 +212,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: MyShoot ${{ github.ref_name }}
           generate_release_notes: true

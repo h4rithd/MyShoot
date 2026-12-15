@@ -238,14 +238,18 @@ void ConfigHandler::setStartupLaunch(const bool start)
                                  .canonicalPath();
     QProcess process;
     if (start) {
+        // The path is handed to the script as an argument, never spliced into
+        // the AppleScript source: a folder name containing a quote could
+        // otherwise inject AppleScript (and "do shell script") commands.
         process.start(
           "osascript",
-          QStringList() << "-e"
-                        << QStringLiteral(
-                             "tell application \"System Events\" to make "
-                             "login item at end with properties {name: "
-                             "\"MyShoot\", path: \"%1\", hidden: false}")
-                             .arg(bundlePath));
+          QStringList()
+            << "-e" << "on run argv"
+            << "-e"
+            << "tell application \"System Events\" to make login item at "
+               "end with properties {name: \"MyShoot\", path: (item 1 of "
+               "argv), hidden: false}"
+            << "-e" << "end run" << bundlePath);
     } else {
         process.start("osascript",
                       QStringList() << "-e"
@@ -268,11 +272,30 @@ void ConfigHandler::setStartupLaunch(const bool start)
     QFile file(path + "MyShoot.desktop");
     if (start) {
         if (file.open(QIODevice::WriteOnly)) {
-            // Inside an AppImage, start the AppImage itself.
-            const QString appImage = qEnvironmentVariable("APPIMAGE");
-            const QString exec = appImage.isEmpty()
-                                   ? QStringLiteral("myshoot")
-                                   : QStringLiteral("\"%1\"").arg(appImage);
+            // Inside an AppImage, start the AppImage itself. The path is
+            // quoted and escaped per the Desktop Entry spec; a path with a
+            // line break could add its own keys to the file, so refuse it.
+            QString appImage = qEnvironmentVariable("APPIMAGE");
+            if (appImage.contains(QLatin1Char('\n')) ||
+                appImage.contains(QLatin1Char('\r'))) {
+                appImage.clear();
+            }
+            QString exec = QStringLiteral("myshoot");
+            if (!appImage.isEmpty()) {
+                QString quoted;
+                for (const QChar c : appImage) {
+                    if (c == '"' || c == '`' || c == '$' || c == '\\') {
+                        quoted += QLatin1Char('\\');
+                    }
+                    quoted += c;
+                }
+                // The string-value escape is applied before unquoting, so
+                // every backslash is doubled once more. '%' starts a field
+                // code in Exec and must be doubled too.
+                quoted.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+                quoted.replace(QLatin1Char('%'), QStringLiteral("%%"));
+                exec = QStringLiteral("\"%1\"").arg(quoted);
+            }
             QByteArray data(
               QStringLiteral("[Desktop Entry]\nName=MyShoot\n"
                              "Icon=io.github.myshoot.MyShoot\nExec=%1\n"
@@ -289,30 +312,20 @@ void ConfigHandler::setStartupLaunch(const bool start)
     QSettings bootUpSettings(
       "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
       QSettings::NativeFormat);
-    // set workdir for MyShoot on startup
-    QSettings bootUpPath(
-      "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App "
-      "Paths",
-      QSettings::NativeFormat);
     if (start) {
         QString app_path =
           QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-        // Quoted so a location with spaces (e.g. "My Tools") still starts.
+        // Quoted so a location with spaces cannot be misread as another
+        // program (the classic unquoted-path problem).
         bootUpSettings.setValue("MyShoot", QStringLiteral("\"%1\"").arg(app_path));
-
-        // set application workdir
-        bootUpPath.beginGroup("MyShoot.exe");
-        bootUpPath.setValue("Path", QCoreApplication::applicationDirPath());
-        bootUpPath.endGroup();
-
     } else {
         bootUpSettings.remove("MyShoot");
-
-        // remove application workdir
-        bootUpPath.beginGroup("MyShoot.exe");
-        bootUpPath.remove("");
-        bootUpPath.endGroup();
     }
+    // Older builds also wrote an unneeded "App Paths" entry: clean it up.
+    QSettings appPaths("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\"
+                       "CurrentVersion\\App Paths",
+                       QSettings::NativeFormat);
+    appPaths.remove("MyShoot.exe");
 #endif
 }
 

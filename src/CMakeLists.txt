@@ -102,9 +102,6 @@ endif()
 target_compile_definitions(myshoot PRIVATE MYSHOOT_GIT_HASH="${MYSHOOT_GIT_HASH}")
 target_compile_definitions(myshoot PRIVATE APP_PREFIX="${CMAKE_INSTALL_PREFIX}")
 target_compile_definitions(myshoot PRIVATE APP_VERSION="v${PROJECT_VERSION}")
-if(FLAMESHOT_DEBUG_CAPTURE)
-  target_compile_definitions(myshoot PRIVATE FLAMESHOT_DEBUG_CAPTURE)
-endif()
 
 # ----------------------------------------------------------------------------
 # Installation

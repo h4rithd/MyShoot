@@ -22,8 +22,6 @@ public:
     static void start();
     static FlameshotDaemon* instance();
     static void copyToClipboard(const QPixmap& capture);
-    static void copyToClipboard(const QString& text,
-                                const QString& notification = "");
     static bool isThisInstanceHostingWidgets();
 
     void sendTrayNotification(
@@ -44,8 +42,6 @@ private:
     void attachScreenshotToClipboard(const QPixmap& pixmap);
 
     void attachScreenshotToClipboard(const QByteArray& screenshot);
-    void attachTextToClipboard(const QString& text,
-                               const QString& notification);
 
     void initTrayIcon();
     void enableTrayIcon(bool enable);

@@ -13,7 +13,7 @@
 
 ## What it does
 
-MyShoot runs quietly in the background. Press the shortcut, drag over the area you want, add a quick
+MyShoot runs quietly in the background (on macOS it lives only in the menu bar, with no Dock icon). Press the shortcut, drag over the area you want, add a quick
 annotation if you like, and close. The screenshot is copied to the clipboard. That is the whole workflow.
 
 - **One shortcut**: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> on macOS, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> on Windows and Linux.
@@ -56,7 +56,7 @@ Get the latest version from the **[Releases page](https://github.com/h4rithd/MyS
 | System | File | How to install |
 | --- | --- | --- |
 | **Windows 10/11 (64-bit)** | `MyShoot-windows-x64.exe` | Portable, nothing to install. Put it anywhere (for example your Desktop or Documents) and double-click it. Runs as a normal user, no admin rights needed. |
-| **macOS 12+ (Apple Silicon and Intel)** | `MyShoot-macos-universal.dmg` | Open the DMG and drag MyShoot to Applications. See the first-launch notes below. |
+| **macOS 13+ (Apple Silicon and Intel)** | `MyShoot-macos-universal.dmg` | Open the DMG and drag MyShoot to Applications. See the first-launch notes below. |
 | **Linux (x86_64)** | `MyShoot-x86_64.AppImage` | `chmod +x MyShoot-x86_64.AppImage` and run it. |
 
 ### macOS first launch

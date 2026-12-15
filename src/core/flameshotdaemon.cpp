@@ -21,7 +21,6 @@
 
 #if defined(USE_KDSINGLEAPPLICATION) &&                                        \
   (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
-#include <QBuffer>
 #include <kdsingleapplication.h>
 #endif
 
@@ -112,28 +111,6 @@ void FlameshotDaemon::copyToClipboard(const QPixmap& capture)
 #endif
 }
 
-void FlameshotDaemon::copyToClipboard(const QString& text,
-                                      const QString& notification)
-{
-    if (instance()) {
-        instance()->attachTextToClipboard(text, notification);
-        return;
-    }
-
-#if defined(USE_KDSINGLEAPPLICATION) &&                                        \
-  (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
-    auto kdsa = KDSingleApplication(QStringLiteral("io.github.myshoot.MyShoot"));
-    QByteArray data;
-    QDataStream stream(&data, QIODevice::WriteOnly);
-    stream << QStringLiteral("attachTextToClipboard") << text << notification;
-    kdsa.sendMessage(data);
-#else
-    auto m = createMethodCall(QStringLiteral("attachTextToClipboard"));
-    m << text << notification;
-    call(m);
-#endif
-}
-
 /**
  * @brief Is this instance of flameshot hosting any windows as a daemon?
  */
@@ -214,25 +191,6 @@ void FlameshotDaemon::attachScreenshotToClipboard(const QByteArray& screenshot)
     attachScreenshotToClipboard(p);
 }
 
-void FlameshotDaemon::attachTextToClipboard(const QString& text,
-                                            const QString& notification)
-{
-    // Must send notification before clipboard modification on linux
-    if (!notification.isEmpty()) {
-        AbstractLogger::info() << notification;
-    }
-
-    m_hostingClipboard = true;
-    QClipboard* clipboard = QApplication::clipboard();
-
-    clipboard->blockSignals(true);
-    // This variable is necessary because the signal doesn't get blocked on
-    // windows for some reason
-    m_clipboardSignalBlocked = true;
-    clipboard->setText(text);
-    clipboard->blockSignals(false);
-}
-
 void FlameshotDaemon::initTrayIcon()
 {
     if (!ConfigHandler().disabledTrayIcon()) {
@@ -287,44 +245,26 @@ void FlameshotDaemon::call(const QDBusMessage& m)
 void FlameshotDaemon::messageReceivedFromSecondaryInstance(
   const QByteArray& message)
 {
-    // qDebug() << "Received message from second instance:" << message;
-
-    QByteArray messageCopy = message;
-    QBuffer buffer(&messageCopy);
-    buffer.open(QIODevice::ReadOnly);
-    QDataStream stream(&buffer);
+    // Only two commands exist: "capture" (sent when MyShoot is launched
+    // again) and "attachScreenshotToClipboard" (sent by `myshoot gui` on
+    // Windows so the running instance keeps the image on the clipboard).
+    QDataStream stream(message);
     QString methodCall;
     stream >> methodCall;
-    // qDebug() << "Method:" << methodCall;
 
     if (methodCall == QStringLiteral("capture")) {
         Flameshot::instance()->gui();
     } else if (methodCall == QStringLiteral("attachScreenshotToClipboard")) {
         QPixmap capture;
         stream >> capture;
-        // qDebug() << "Pixmap:" << capture;
-        if (!capture.isNull()) {
+        if (stream.status() == QDataStream::Ok && !capture.isNull()) {
             FlameshotDaemon::instance()->attachScreenshotToClipboard(capture);
         } else {
             qWarning() << "Received \"attachScreenshotToClipboard\" from "
                           "second instance, but pixmap is empty!";
         }
-    } else if (methodCall == (QStringLiteral("attachTextToClipboard"))) {
-        QString text;
-        QString notification;
-        stream >> text >> notification;
-        // qDebug() << "Text:" << text;
-        // qDebug() << "Notification:" << notification;
-        if (!text.isEmpty()) {
-            FlameshotDaemon::instance()->attachTextToClipboard(text,
-                                                               notification);
-        } else {
-            qWarning() << "Received \"attachTextToClipboard\" from second "
-                          "instance, but text is empty!";
-        }
     } else {
-        qWarning() << "Received unknown message from second instance:"
-                   << message;
+        qWarning() << "Ignoring unknown message from another instance";
     }
 }
 #endif
