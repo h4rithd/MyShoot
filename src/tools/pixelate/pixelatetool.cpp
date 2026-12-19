@@ -35,7 +35,7 @@ CaptureTool::Type PixelateTool::type() const
 
 QString PixelateTool::description() const
 {
-    return tr("Set Pixelate as the paint tool.");
+    return tr("Pixelate");
 }
 
 QRect PixelateTool::boundingRect() const

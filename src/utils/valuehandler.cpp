@@ -2,7 +2,6 @@
 #include "tools/capturetool.h"
 #include "utils/confighandler.h"
 #include "utils/screengrabber.h"
-#include "widgets/colorpickerwidget.h"
 
 #include <QColor>
 #include <QFileInfo>
@@ -115,7 +114,7 @@ QVariant Color::process(const QVariant& val)
     QString str = val.toString();
     QColor color(str);
     if (str.length() == 9 && str[0] == '#') {
-        // Convert #RRGGBBAA (flameshot) to #AARRGGBB (QColor)
+        // Convert #RRGGBBAA (MyShoot config) to #AARRGGBB (QColor)
         int blue = color.blue();
         color.setBlue(color.green());
         color.setGreen(color.red());
@@ -135,7 +134,7 @@ QVariant Color::representation(const QVariant& val)
     QString str = val.toString();
     QColor color(str);
     if (str.length() == 9 && str[0] == '#') {
-        // Convert #AARRGGBB (QColor) to #RRGGBBAA (flameshot)
+        // Convert #AARRGGBB (QColor) to #RRGGBBAA (MyShoot config)
         int alpha = color.alpha();
         color.setAlpha(color.red());
         color.setRed(color.green());
@@ -286,8 +285,6 @@ QVariant ButtonList::process(const QVariant& val)
 QVariant ButtonList::fallback()
 {
     auto buttons = CaptureToolButton::getIterableButtonTypes();
-    buttons.removeOne(CaptureTool::TYPE_SIZEDECREASE);
-    buttons.removeOne(CaptureTool::TYPE_SIZEINCREASE);
     sortButtons(buttons);
     return QVariant::fromValue(buttons);
 }

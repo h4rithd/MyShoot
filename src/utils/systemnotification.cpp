@@ -10,7 +10,7 @@
 #include <QDBusInterface>
 #include <QDBusMessage>
 #else
-#include "core/flameshotdaemon.h"
+#include "core/daemon.h"
 #endif
 
 // work-around for snap, which cannot install icons into
@@ -61,7 +61,7 @@ void SystemNotification::sendMessage(const QString& text,
     }
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    // Queued to avoid recursive static initialization of Flameshot and
+    // Queued to avoid recursive static initialization of the controller and
     // ConfigHandler. The arguments are captured by value and the call is tied
     // to qApp: SystemNotification is usually a temporary, so capturing
     // references or using `this` as the context left the queued call with
@@ -69,8 +69,8 @@ void SystemNotification::sendMessage(const QString& text,
     QMetaObject::invokeMethod(
       qApp,
       [text, title, timeout]() {
-          if (FlameshotDaemon::instance())
-              FlameshotDaemon::instance()->sendTrayNotification(
+          if (Daemon::instance())
+              Daemon::instance()->sendTrayNotification(
                 text, title, timeout);
       },
       Qt::QueuedConnection);

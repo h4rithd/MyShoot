@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # MyShoot: a minimal, offline, clipboard-only screenshot tool.
 # Inspired by and derived from Flameshot (https://github.com/flameshot-org/flameshot).
 
-set(MYSHOOT_VERSION 1.0.1)
+set(MYSHOOT_VERSION 3.0.0)
 
 # Must be set before project(): afterwards the empty cache entry created by
 # project() wins and the binary is stamped with the build machine's macOS
@@ -50,6 +50,10 @@ if(WIN32)
 endif()
 
 option(USE_PORTABLE_CONFIG "Store config next to the executable" OFF)
+# Single-instance ID. Change it only for test builds that must run next to
+# an installed copy.
+set(MYSHOOT_APP_ID "io.github.myshoot.MyShoot" CACHE STRING "Single-instance ID")
+add_compile_definitions(MYSHOOT_APP_ID="${MYSHOOT_APP_ID}")
 if(USE_PORTABLE_CONFIG)
   add_compile_definitions(USE_PORTABLE_CONFIG)
 endif()

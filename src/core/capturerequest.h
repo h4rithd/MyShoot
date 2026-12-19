@@ -7,7 +7,7 @@
 #include <QRect>
 
 // A capture request. MyShoot only has one kind: an interactive (graphical)
-// capture whose result is copied to the clipboard.
+// capture. The result always goes to the clipboard; Save and Pin add to that.
 class CaptureRequest
 {
 public:
@@ -20,6 +20,8 @@ public:
     {
         NO_TASK = 0,
         COPY = 1,
+        SAVE = 2,
+        PIN = 4,
     };
 
     CaptureRequest(CaptureMode mode,

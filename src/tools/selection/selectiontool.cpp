@@ -23,7 +23,7 @@ QIcon SelectionTool::icon(const QColor& background, bool inEditor) const
 }
 QString SelectionTool::name() const
 {
-    return tr("Rectangular Selection");
+    return tr("Rectangle");
 }
 
 CaptureTool::Type SelectionTool::type() const
@@ -33,7 +33,7 @@ CaptureTool::Type SelectionTool::type() const
 
 QString SelectionTool::description() const
 {
-    return tr("Set Selection as the paint tool");
+    return tr("Rectangle");
 }
 
 CaptureTool* SelectionTool::copy(QObject* parent)

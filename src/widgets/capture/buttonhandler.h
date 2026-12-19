@@ -13,9 +13,10 @@
 class QWidget;
 
 /**
- * Lays the tool buttons (and colour dots) out as a single floating "dock":
- * one rounded, dark bar placed under the selection, above it when there is
- * no room below, or inside the selection as a last resort.
+ * Lays the toolbar out as one floating "dock": a rounded dark bar placed
+ * under the selection, above it when there is no room below, or inside the
+ * selection as a last resort. The dock holds groups of widgets (tools,
+ * colours, undo, actions) with a thin separator between groups.
  */
 class ButtonHandler : public QObject
 {
@@ -27,8 +28,7 @@ public:
     bool buttonsAreInside() const;
     size_t size() const;
 
-    void setButtons(const QVector<CaptureToolButton*>&);
-    void setExtraWidgets(const QVector<QWidget*>&);
+    void setGroups(const QVector<QVector<QWidget*>>& groups);
     bool contains(const QPoint& p) const;
     void updateScreenRegions(const QVector<QRect>& rects);
     void updateScreenRegions(const QRect& rect);
@@ -42,11 +42,10 @@ private:
     QRect regionFor(const QRect& selection) const;
     QSize dockSize() const;
 
-    QVector<CaptureToolButton*> m_vectorButtons;
-    QVector<QWidget*> m_extraWidgets;
+    QVector<QVector<QWidget*>> m_groups;
+    QVector<QWidget*> m_separators;
     QVector<QRect> m_screenRegions;
     QPointer<QWidget> m_background;
-    QPointer<QWidget> m_separator;
     QRect m_dockRect;
     bool m_buttonsAreInside;
     bool m_visible;

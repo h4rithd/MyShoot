@@ -33,7 +33,8 @@ class QScreen;
 class QShortcut;
 class QNetworkAccessManager;
 class QNetworkReply;
-class ColorPicker;
+class HexColorPicker;
+class ColorDot;
 class NotifierBox;
 class HoverEventFilter;
 class UtilityPanel;
@@ -85,6 +86,9 @@ private slots:
     void onGridSizeChanged(int size);
 
     void copyAndClose();
+    void enterPressed();
+    void saveAndClose();
+    void pinAndClose();
 
 public:
     void removeToolObject(int index = -1);
@@ -112,7 +116,12 @@ private:
     void releaseActiveTool();
     void uncheckActiveTool();
     int selectToolItemAtPos(const QPoint& pos);
-    void showColorPicker(const QPoint& pos);
+    void initHexPicker();
+    void openHexPicker();
+    bool closeHexPicker();
+    void setCustomColor(const QColor& c, bool remember);
+    QVector<QColor> recentColors() const;
+    void finishWith(CaptureRequest::ExportTask task);
     bool startDrawObjectTool(const QPoint& pos);
     QPointer<CaptureTool> activeToolObject();
     void initContext(bool fullscreen, const CaptureRequest& req);
@@ -188,7 +197,9 @@ private:
     ButtonHandler* m_buttonHandler;
     UtilityPanel* m_panel;
     SidePanelWidget* m_sidePanel;
-    ColorPicker* m_colorPicker;
+    HexColorPicker* m_hexPicker;
+    ColorDot* m_customDot = nullptr;
+    bool m_eyedropper = false;
     ConfigHandler m_config;
     NotifierBox* m_notifierBox;
     HoverEventFilter* m_eventFilter;

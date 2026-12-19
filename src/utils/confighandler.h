@@ -66,10 +66,13 @@ class ConfigHandler : public QObject
 public:
     explicit ConfigHandler();
 
-    // MyShoot offers a fixed palette: white, black, red, yellow and green.
+    // The six fixed toolbar colours: red, orange, green, blue, white, black.
+    // A seventh, user-picked colour is stored as customColor.
     static QVector<QColor> userColors()
     {
-        return { Qt::white, Qt::black, Qt::red, Qt::yellow, Qt::green };
+        return { QColor(0xFF, 0x3B, 0x47), QColor(0xFF, 0x9F, 0x1A),
+                 QColor(0x2F, 0xBF, 0x71), QColor(0x4F, 0x7C, 0xFF),
+                 QColor(0xFF, 0xFF, 0xFF), QColor(0x11, 0x11, 0x11) };
     }
 
     static ConfigHandler* getInstance();
@@ -81,6 +84,9 @@ public:
     CONFIG_GETTER_SETTER(uiColor, setUiColor, QColor)
     CONFIG_GETTER_SETTER(contrastUiColor, setContrastUiColor, QColor)
     CONFIG_GETTER_SETTER(drawColor, setDrawColor, QColor)
+    CONFIG_GETTER_SETTER(customColor, setCustomColor, QColor)
+    CONFIG_GETTER_SETTER(recentColors, setRecentColors, QString)
+    CONFIG_GETTER_SETTER(savePath, setSavePath, QString)
     CONFIG_GETTER_SETTER(fontFamily, setFontFamily, QString)
     CONFIG_GETTER_SETTER(showHelp, setShowHelp, bool)
     CONFIG_GETTER_SETTER(showDesktopNotification,

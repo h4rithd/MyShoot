@@ -29,7 +29,6 @@ if(WIN32 OR APPLE)
   set_target_properties(myshoot PROPERTIES OUTPUT_NAME "MyShoot")
 endif()
 
-add_subdirectory(cli)
 add_subdirectory(config)
 add_subdirectory(core)
 add_subdirectory(utils)
@@ -115,10 +114,6 @@ install(
 if(UNIX AND NOT APPLE)
   install(FILES ${CMAKE_SOURCE_DIR}/data/linux/io.github.myshoot.MyShoot.desktop
           DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
-  configure_file(${CMAKE_SOURCE_DIR}/data/linux/io.github.myshoot.MyShoot.service.in
-                 ${CMAKE_CURRENT_BINARY_DIR}/io.github.myshoot.MyShoot.service)
-  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/io.github.myshoot.MyShoot.service
-          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/services)
   install(FILES ${CMAKE_SOURCE_DIR}/data/img/brand/myshoot-256.png
           DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/256x256/apps
           RENAME io.github.myshoot.MyShoot.png)

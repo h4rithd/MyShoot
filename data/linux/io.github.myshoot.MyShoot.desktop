@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=MyShoot
 GenericName=Screenshot tool
-Comment=Minimal offline screenshot tool (inspired by Flameshot)
+Comment=Fast, minimal screenshot tool (built on Flameshot)
 Keywords=screenshot;capture;clipboard;
 Exec=myshoot
 Icon=io.github.myshoot.MyShoot
@@ -10,12 +10,8 @@ Type=Application
 Categories=Graphics;Utility;
 StartupNotify=false
 X-GNOME-Autostart-enabled=true
-Actions=Capture;Configure;
+Actions=Capture;
 
 [Desktop Action Capture]
 Name=Take screenshot
-Exec=myshoot gui
-
-[Desktop Action Configure]
-Name=Settings
-Exec=myshoot config
+Exec=myshoot

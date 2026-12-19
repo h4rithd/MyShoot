@@ -94,7 +94,7 @@ CaptureTool::Type TextTool::type() const
 
 QString TextTool::description() const
 {
-    return tr("Add text to your capture");
+    return tr("Text");
 }
 
 QWidget* TextTool::widget()

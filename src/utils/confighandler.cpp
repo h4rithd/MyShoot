@@ -101,7 +101,13 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("drawCircleCounterOutline"    ,Bool               ( true          )),
     OPTION("drawPixelateSize"            ,LowerBoundedInt    ( 1, 8          )),
     OPTION("drawRectangleSize"           ,LowerBoundedInt    ( 1, 1          )),
-    OPTION("drawColor"                   ,Color              ( Qt::red       )),
+    OPTION("drawColor"                   ,Color              ( {255, 59, 71} )),
+    // The toolbar's seventh colour, chosen with the hex colour picker
+    OPTION("customColor"                 ,Color              ( {168, 85, 247} )),
+    // Recently picked custom colours, as "#RRGGBB" separated by commas
+    OPTION("recentColors"                ,String             ( ""            )),
+    // Folder for saved screenshots (empty: Pictures/MyShoot)
+    OPTION("savePath"                    ,String             ( ""            )),
     OPTION("fontFamily"                  ,String             ( ""            )),
     // NOTE: If another tool size is added besides drawThickness and
     // drawFontSize, remember to update ConfigHandler::toolSize
@@ -126,17 +132,20 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
 
 static QMap<QString, QSharedPointer<KeySequence>> recognizedShortcuts = {
 //           NAME                           DEFAULT_SHORTCUT
+    SHORTCUT("TYPE_MOVESELECTION"       ,   "M"                     ),
+    SHORTCUT("TYPE_SELECTION"           ,   "R"                     ),
+    SHORTCUT("TYPE_RECTANGLE"           ,   "F"                     ),
     SHORTCUT("TYPE_ARROW"               ,   "A"                     ),
-    SHORTCUT("TYPE_SELECTION"           ,   "S"                     ),
-    SHORTCUT("TYPE_RECTANGLE"           ,   "R"                     ),
+    SHORTCUT("TYPE_PENCIL"              ,   "P"                     ),
+    SHORTCUT("TYPE_MARKER"              ,   "H"                     ),
     SHORTCUT("TYPE_TEXT"                ,   "T"                     ),
     SHORTCUT("TYPE_CIRCLECOUNT"         ,   "N"                     ),
     SHORTCUT("TYPE_PIXELATE"            ,   "B"                     ),
-    SHORTCUT("TYPE_INVERT"              ,   "I"                     ),
     SHORTCUT("TYPE_UNDO"                ,   "Ctrl+Z"                ),
     SHORTCUT("TYPE_REDO"                ,   "Ctrl+Shift+Z"          ),
     SHORTCUT("TYPE_COPY"                ,   "Ctrl+C"                ),
-    SHORTCUT("TYPE_ACCEPT"              ,   "Return"                ),
+    SHORTCUT("TYPE_SAVE"                ,   "Ctrl+S"                ),
+    SHORTCUT("TYPE_PIN"                 ,   "Ctrl+P"                ),
     SHORTCUT("TYPE_CANCEL"              ,   "Ctrl+Backspace"        ),
     SHORTCUT("TYPE_TOGGLE_PANEL"        ,   "Space"                 ),
     SHORTCUT("TYPE_RESIZE_LEFT"         ,   "Shift+Left"            ),
@@ -418,7 +427,7 @@ QString ConfigHandler::shortcut(const QString& actionName)
     QString setting = CONFIG_GROUP_SHORTCUTS "/" + actionName;
     QString shortcut = value(setting).toString();
     if (!m_settings.contains(setting)) {
-        // The action uses a shortcut that is a flameshot default
+        // The action uses a shortcut that is a default
         // (not set explicitly by user)
         m_settings.beginGroup(CONFIG_GROUP_SHORTCUTS);
         for (auto& otherAction : m_settings.allKeys()) {
@@ -561,7 +570,7 @@ bool ConfigHandler::checkUnrecognizedSettings(AbstractLogger* log,
  * @return Whether the config passes this check.
  *
  * @note It is not considered a conflict if action A uses shortcut S because it
- * is the flameshot default (not because the user explicitly configured it), and
+ * is the default (not because the user explicitly configured it), and
  * action B uses the same shortcut.
  */
 bool ConfigHandler::checkShortcutConflicts(AbstractLogger* log) const
@@ -578,7 +587,7 @@ bool ConfigHandler::checkShortcutConflicts(AbstractLogger* log) const
             // The check will pass if:
             // - one shortcut is empty (the action doesn't use a shortcut)
             // - or one of the settings is not found in m_settings, i.e.
-            //   user wants to use flameshot's default shortcut for the action
+            //   user wants to use the default shortcut for the action
             // - or the shortcuts for both actions are different
             if (!(value1.isEmpty() || !m_settings.contains(*key1) ||
                   !m_settings.contains(*key2) || value1 != value2)) {

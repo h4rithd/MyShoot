@@ -5,7 +5,7 @@ target_sources(
   myshoot
   PRIVATE trayicon.h
           trayicon.cpp
-          colorpickerwidget.h
-          colorpickerwidget.cpp
+          pinwidget.h
+          pinwidget.cpp
           capture/capturetoolobjects.h
           capture/capturetoolobjects.cpp)

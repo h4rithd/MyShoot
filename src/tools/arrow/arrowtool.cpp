@@ -152,7 +152,7 @@ CaptureTool::Type ArrowTool::type() const
 
 QString ArrowTool::description() const
 {
-    return tr("Set the Arrow as the paint tool");
+    return tr("Arrow");
 }
 
 QRect ArrowTool::boundingRect() const

@@ -111,12 +111,15 @@ void CaptureToolButton::setColor(const QColor& c)
 
 QColor CaptureToolButton::m_mainColor;
 
-// MyShoot keeps a deliberately small tool set.
+// Toolbar order: drawing tools, then Undo, then Pin, Save and Copy.
 static std::map<CaptureTool::Type, int> buttonTypeOrder{
-    { CaptureTool::TYPE_ARROW, 0 },       { CaptureTool::TYPE_SELECTION, 1 },
-    { CaptureTool::TYPE_RECTANGLE, 2 },   { CaptureTool::TYPE_TEXT, 3 },
-    { CaptureTool::TYPE_CIRCLECOUNT, 4 }, { CaptureTool::TYPE_PIXELATE, 5 },
-    { CaptureTool::TYPE_INVERT, 6 },      { CaptureTool::TYPE_ACCEPT, 7 },
+    { CaptureTool::TYPE_MOVESELECTION, 0 }, { CaptureTool::TYPE_SELECTION, 1 },
+    { CaptureTool::TYPE_RECTANGLE, 2 },     { CaptureTool::TYPE_ARROW, 3 },
+    { CaptureTool::TYPE_PENCIL, 4 },        { CaptureTool::TYPE_MARKER, 5 },
+    { CaptureTool::TYPE_TEXT, 6 },          { CaptureTool::TYPE_CIRCLECOUNT, 7 },
+    { CaptureTool::TYPE_PIXELATE, 8 },      { CaptureTool::TYPE_UNDO, 9 },
+    { CaptureTool::TYPE_PIN, 10 },          { CaptureTool::TYPE_SAVE, 11 },
+    { CaptureTool::TYPE_COPY, 12 },
 };
 
 int CaptureToolButton::getPriorityByButton(CaptureTool::Type b)
@@ -127,8 +130,11 @@ int CaptureToolButton::getPriorityByButton(CaptureTool::Type b)
 }
 
 QList<CaptureTool::Type> CaptureToolButton::iterableButtonTypes = {
-    CaptureTool::TYPE_ARROW,       CaptureTool::TYPE_SELECTION,
-    CaptureTool::TYPE_RECTANGLE,   CaptureTool::TYPE_TEXT,
-    CaptureTool::TYPE_CIRCLECOUNT, CaptureTool::TYPE_PIXELATE,
-    CaptureTool::TYPE_INVERT,      CaptureTool::TYPE_ACCEPT,
+    CaptureTool::TYPE_MOVESELECTION, CaptureTool::TYPE_SELECTION,
+    CaptureTool::TYPE_RECTANGLE,     CaptureTool::TYPE_ARROW,
+    CaptureTool::TYPE_PENCIL,        CaptureTool::TYPE_MARKER,
+    CaptureTool::TYPE_TEXT,          CaptureTool::TYPE_CIRCLECOUNT,
+    CaptureTool::TYPE_PIXELATE,      CaptureTool::TYPE_UNDO,
+    CaptureTool::TYPE_PIN,           CaptureTool::TYPE_SAVE,
+    CaptureTool::TYPE_COPY,
 };

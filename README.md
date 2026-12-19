@@ -13,41 +13,46 @@
 
 ## What it does
 
-MyShoot runs quietly in the background (on macOS it lives only in the menu bar, with no Dock icon). Press the shortcut, drag over the area you want, add a quick
-annotation if you like, and close. The screenshot is copied to the clipboard. That is the whole workflow.
+MyShoot runs quietly in the background (on macOS it lives only in the menu bar, with no Dock icon).
+Press the shortcut, drag over the area you want, annotate it, and press Enter. The screenshot is on
+your clipboard. Save it as a PNG or pin it on top of your screen with one more key.
 
 - **One shortcut**: <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> on macOS, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> on Windows and Linux.
-- **Clipboard only**: closing the capture (<kbd>Esc</kbd>, <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, or a double-click) copies the selection. No file is ever written to disk.
-- **Fully offline**: no update checks, no uploads, no telemetry. MyShoot never talks to the internet. (Qt Network is linked only for the local socket that keeps a single copy running; the TLS and network plugins are stripped from the packages.)
-- **Multi-monitor aware**: with two or more monitors, a picker lets you choose which screen to capture (click it, press its number, or use the arrow keys and <kbd>Enter</kbd>). The tray menu also has a "Select Screen" submenu.
-- **Small, focused toolset**: Arrow, Rectangle, Filled rectangle, Text, Numbered marker, Pixelate (blur) and Invert.
-- **Five colours**: white, black, red, yellow and green, right on the toolbar.
-- **Default quality**: images are copied losslessly as PNG at native resolution (Retina and HiDPI included).
-- **Light on memory**: about 11 MB while waiting in the background on macOS, and it gives the capture memory back as soon as you close a capture.
+- **Toolbar**: Move, Rectangle, Filled box, Arrow, Pen, Marker, Text, Number and Pixelate, then the
+  colours, Undo, and Pin, Save and Copy.
+- **Colours**: red, orange, green, blue, white and black, plus one custom colour. The custom colour
+  picker has a colour square, a hue bar, a hex field (`#RRGGBB`), an eyedropper that picks a colour
+  from the screen, and your recent colours.
+- **Copy, Save, Pin**: every capture is copied to the clipboard. Save also writes a PNG to
+  `Pictures/MyShoot` (you can change the folder in Settings; files are never overwritten). Pin keeps the
+  image floating above other windows: drag to move, scroll to zoom, double-click or <kbd>Esc</kbd> to close.
+- **Fully offline**: no update checks, no uploads, no telemetry.
+- **Multi-monitor aware**: with two or more monitors, a picker lets you choose which screen to capture.
+- **Full quality**: native resolution PNG (Retina and HiDPI included).
+- **Fast and light**: the capture opens in about 0.3 s. On a 5K Mac it uses about 12 MB in the
+  background and gives the capture memory back as soon as the capture closes.
 
 ## Using it
 
 | Action | How |
 | --- | --- |
-| Start a capture | <kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>, or click the tray icon |
+| Start a capture | <kbd>Cmd</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd>, click the tray icon, or start MyShoot again |
 | Select an area | Drag with the mouse |
-| Pick a tool | Click it in the dock, or press <kbd>A</kbd> arrow, <kbd>S</kbd> rectangle, <kbd>R</kbd> filled rectangle, <kbd>T</kbd> text, <kbd>N</kbd> numbered marker, <kbd>B</kbd> pixelate, <kbd>I</kbd> invert |
-| Change colour | Click a colour dot in the dock, or right-click for the colour wheel |
+| Pick a tool | Click it, or press <kbd>M</kbd> move, <kbd>R</kbd> rectangle, <kbd>F</kbd> filled box, <kbd>A</kbd> arrow, <kbd>P</kbd> pen, <kbd>H</kbd> marker, <kbd>T</kbd> text, <kbd>N</kbd> number, <kbd>B</kbd> pixelate |
+| Pick a colour | Click it, or press <kbd>1</kbd> to <kbd>6</kbd> |
+| Custom colour | Click the rainbow swatch, press <kbd>7</kbd>, or right-click. Type a hex value and press <kbd>Enter</kbd> |
 | Change size | Mouse wheel |
 | Undo / Redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
 | Tool options | <kbd>Space</kbd> |
-| **Copy and close** | <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Esc</kbd>, double-click, or close the window |
+| **Copy and close** | <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Esc</kbd> or double-click |
+| **Save** (and copy) | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| **Pin** (and copy) | <kbd>Ctrl</kbd>+<kbd>P</kbd> |
 | Close without copying | Clear the selection with <kbd>Ctrl</kbd>+<kbd>Backspace</kbd>, then <kbd>Esc</kbd> |
 
 On macOS, <kbd>Ctrl</kbd> in this table means <kbd>Cmd</kbd>.
 
-Command line (optional):
-
-```text
-myshoot              start in the background (tray icon + global shortcut)
-myshoot gui [-d ms]  take a screenshot now, optionally after a delay
-myshoot config       open the settings window
-```
+MyShoot has no command-line options. Running `myshoot` while it is already running starts a capture,
+which is how you bind a shortcut on Wayland.
 
 ## Download
 
@@ -80,7 +85,7 @@ Get the latest version from the **[Releases page](https://github.com/h4rithd/MyS
 
 - **X11**: the <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> shortcut is registered automatically.
 - **Wayland**: compositors do not allow apps to grab global shortcuts. Add a custom shortcut in your
-  desktop settings that runs `/path/to/MyShoot-x86_64.AppImage gui` on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>.
+  desktop settings that runs `/path/to/MyShoot-x86_64.AppImage` on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>.
   Capturing uses the desktop portal, so your desktop may ask for permission the first time.
 
 ## Build from source
@@ -134,7 +139,7 @@ To produce the AppImage yourself, follow the `linux` job in
 ### Automated builds
 
 Every push to `main` builds Windows, macOS and Linux in GitHub Actions (download them from the
-workflow run's artifacts). Pushing a tag such as `v1.0.0` also publishes a release with all files attached.
+workflow run's artifacts). Pushing a tag such as `v3.0.0` also publishes a release with all files attached.
 
 ## Author
 
@@ -145,7 +150,7 @@ Developed by **Harith Dilshan** aka **[h4rithd](https://github.com/h4rithd)**.
 MyShoot is a personal redesign of **[Flameshot](https://github.com/flameshot-org/flameshot)**,
 the powerful open source screenshot tool by Alejandro Sirgo Rica, Jeremy Borgman and the Flameshot
 contributors. The capture engine, editing tools and almost all of the hard work come from them.
-MyShoot only trims the feature set, removes networking and file saving, and puts a new interface on top.
+MyShoot trims the feature set, removes networking, and puts a new interface on top.
 If you want the full-featured tool, please use and support Flameshot.
 
 Also used: [KDSingleApplication](https://github.com/KDAB/KDSingleApplication) by KDAB,

@@ -69,7 +69,7 @@ QRect CircleCountTool::boundingRect() const
 
 QString CircleCountTool::name() const
 {
-    return tr("Circle Counter");
+    return tr("Number");
 }
 
 CaptureTool::Type CircleCountTool::type() const
@@ -87,7 +87,7 @@ void CircleCountTool::copyParams(const CircleCountTool* from,
 
 QString CircleCountTool::description() const
 {
-    return tr("Add an autoincrementing counter bubble");
+    return tr("Number");
 }
 
 CaptureTool* CircleCountTool::copy(QObject* parent)

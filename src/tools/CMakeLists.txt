@@ -1,21 +1,30 @@
-target_sources(myshoot PRIVATE arrow/arrowtool.h arrow/arrowtool.cpp)
-target_sources(myshoot PRIVATE pixelate/pixelatetool.h pixelate/pixelatetool.cpp)
-target_sources(myshoot PRIVATE circlecount/circlecounttool.h circlecount/circlecounttool.cpp)
-target_sources(myshoot PRIVATE rectangle/rectangletool.h rectangle/rectangletool.cpp)
-target_sources(myshoot PRIVATE accept/accepttool.h accept/accepttool.cpp)
-target_sources(myshoot PRIVATE invert/inverttool.h invert/inverttool.cpp)
-target_sources(myshoot PRIVATE selection/selectiontool.h selection/selectiontool.cpp)
 target_sources(
   myshoot
-  PRIVATE text/textconfig.h
+  PRIVATE action/actiontool.h
+          action/actiontool.cpp
+          arrow/arrowtool.h
+          arrow/arrowtool.cpp
+          circlecount/circlecounttool.h
+          circlecount/circlecounttool.cpp
+          marker/markertool.h
+          marker/markertool.cpp
+          move/movetool.h
+          move/movetool.cpp
+          pencil/penciltool.h
+          pencil/penciltool.cpp
+          pixelate/pixelatetool.h
+          pixelate/pixelatetool.cpp
+          rectangle/rectangletool.h
+          rectangle/rectangletool.cpp
+          selection/selectiontool.h
+          selection/selectiontool.cpp
+          text/textconfig.h
           text/texttool.h
           text/textwidget.h
           text/textconfig.cpp
           text/texttool.cpp
-          text/textwidget.cpp)
-target_sources(
-  myshoot
-  PRIVATE abstractactiontool.cpp
+          text/textwidget.cpp
+          abstractactiontool.cpp
           abstractpathtool.cpp
           abstracttwopointtool.cpp
           capturecontext.cpp

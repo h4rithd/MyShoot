@@ -4,8 +4,13 @@
 #include "configwindow.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
+#include "utils/screenshotsaver.h"
+#include "core/controller.h"
 
 #include <QCheckBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QPushButton>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -46,7 +51,10 @@ ConfigWindow::ConfigWindow(QWidget* parent)
       "QCheckBox { color: #E8E9EE; spacing: 10px; }"
       "QCheckBox::indicator { width: 34px; height: 20px; border-radius: 10px;"
       " background: #3A3E48; }"
-      "QCheckBox::indicator:checked { background: #3D7EFF; }"));
+      "QCheckBox::indicator:checked { background: #3D7EFF; }"
+      "QPushButton { background: #2A2D35; color: #E8E9EE; border: 1px solid"
+      " #3A3E48; border-radius: 6px; padding: 5px 12px; }"
+      "QPushButton:hover { background: #33363F; }"));
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(24, 24, 24, 24);
@@ -60,7 +68,7 @@ ConfigWindow::ConfigWindow(QWidget* parent)
     auto* title = new QLabel(QStringLiteral("MyShoot"), this);
     title->setObjectName(QStringLiteral("title"));
     auto* version = new QLabel(
-      tr("Version %1  ·  offline  ·  clipboard only").arg(APP_VERSION), this);
+      tr("Version %1  ·  offline").arg(APP_VERSION), this);
     version->setObjectName(QStringLiteral("muted"));
     titles->addWidget(title);
     titles->addWidget(version);
@@ -88,9 +96,9 @@ ConfigWindow::ConfigWindow(QWidget* parent)
     root->addWidget(shortcutCard);
 
     auto* howto = new QLabel(
-      tr("Drag to select, annotate, then press Enter, Ctrl+C or Esc (or "
-         "double-click). The image goes to your clipboard; nothing is ever "
-         "saved to disk."),
+      tr("Drag to select and annotate. Enter or Ctrl+C copies, Ctrl+S also "
+         "saves a PNG, Ctrl+P pins it on screen. Keys 1 to 6 pick a colour, "
+         "7 opens the custom colour picker."),
       this);
     howto->setObjectName(QStringLiteral("muted"));
     howto->setWordWrap(true);
@@ -131,7 +139,7 @@ ConfigWindow::ConfigWindow(QWidget* parent)
 
     auto* notify = addToggle(cl,
                              tr("Notifications"),
-                             tr("Confirm when an image is copied."),
+                             tr("Confirm when an image is saved."),
                              config.showDesktopNotification());
     connect(notify, &QCheckBox::toggled, this, [](bool on) {
         ConfigHandler().setShowDesktopNotification(on);
@@ -146,6 +154,38 @@ ConfigWindow::ConfigWindow(QWidget* parent)
         ConfigHandler().setCaptureActiveMonitor(on);
     });
     root->addWidget(card);
+
+    // Saving
+    root->addWidget(sectionTitle(tr("Saving"), this));
+    auto* saveCard = new QFrame(this);
+    saveCard->setObjectName(QStringLiteral("card"));
+    auto* sl = new QHBoxLayout(saveCard);
+    sl->setContentsMargins(16, 12, 16, 12);
+    auto* folderTexts = new QVBoxLayout();
+    folderTexts->setSpacing(2);
+    folderTexts->addWidget(new QLabel(tr("Save folder"), saveCard));
+    auto* folder =
+      new QLabel(QDir::toNativeSeparators(screenshotFolder()), saveCard);
+    folder->setObjectName(QStringLiteral("subtitle"));
+    folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    folderTexts->addWidget(folder);
+    auto* change = new QPushButton(tr("Change..."), saveCard);
+    auto* open = new QPushButton(tr("Open"), saveCard);
+    connect(change, &QPushButton::clicked, this, [this, folder]() {
+        const QString dir = QFileDialog::getExistingDirectory(
+          this, tr("Save screenshots to"), screenshotFolder());
+        if (!dir.isEmpty()) {
+            ConfigHandler().setSavePath(QDir::cleanPath(dir));
+            folder->setText(QDir::toNativeSeparators(screenshotFolder()));
+        }
+    });
+    connect(open, &QPushButton::clicked, this, []() {
+        Controller::instance()->openScreenshotFolder();
+    });
+    sl->addLayout(folderTexts, 1);
+    sl->addWidget(change);
+    sl->addWidget(open);
+    root->addWidget(saveCard);
 
     // About / credits
     root->addWidget(sectionTitle(tr("About"), this));

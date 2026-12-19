@@ -1,7 +1,7 @@
 #include "trayicon.h"
 #include "core/capturerequest.h"
-#include "core/flameshot.h"
-#include "core/flameshotdaemon.h"
+#include "core/controller.h"
+#include "core/daemon.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
@@ -129,13 +129,20 @@ void TrayIcon::initMenu()
     m_configAction = new QAction(tr("&Settings"), this);
     connect(m_configAction,
             &QAction::triggered,
-            Flameshot::instance(),
-            &Flameshot::config);
+            Controller::instance(),
+            &Controller::config);
+
+    auto* folderAction = new QAction(tr("&Open Screenshots Folder"), this);
+    connect(folderAction,
+            &QAction::triggered,
+            Controller::instance(),
+            &Controller::openScreenshotFolder);
 
     QAction* quitAction = new QAction(tr("&Quit MyShoot"), this);
     connect(quitAction, &QAction::triggered, qApp, &QCoreApplication::quit);
 
     m_menu->addAction(m_captureAction);
+    m_menu->addAction(folderAction);
     m_menu->addSeparator();
     m_menu->addAction(m_configAction);
     m_menu->addSeparator();
@@ -192,12 +199,12 @@ void TrayIcon::initScreenMenu()
 
 void TrayIcon::startGuiCapture()
 {
-    Flameshot::instance()->gui();
+    Controller::instance()->gui();
 }
 
 void TrayIcon::startGuiCaptureOnScreen(int screenIndex)
 {
-    CaptureRequest req = Flameshot::clipboardRequest(400);
+    CaptureRequest req = Controller::clipboardRequest(400);
     req.setSelectedMonitor(screenIndex);
-    Flameshot::instance()->requestCapture(req);
+    Controller::instance()->requestCapture(req);
 }

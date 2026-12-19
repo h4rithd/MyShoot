@@ -14,7 +14,7 @@ namespace {
 constexpr int kPadding = 6;  // inner padding of the dock
 constexpr int kSpacing = 4;  // gap between buttons
 constexpr int kGap = 10;     // distance between selection and dock
-constexpr int kSepWidth = 9; // separator slot between tools and colours
+constexpr int kSepWidth = 9; // separator slot between groups
 
 // Rounded, translucent dark bar drawn behind the buttons.
 class DockBackground : public QWidget
@@ -73,24 +73,32 @@ ButtonHandler::ButtonHandler(QObject* parent)
     if (auto* host = qobject_cast<QWidget*>(parent)) {
         m_background = new DockBackground(host);
         m_background->hide();
-        m_separator = new DockSeparator(host);
-        m_separator->hide();
     }
 }
 
-void ButtonHandler::setButtons(const QVector<CaptureToolButton*>& v)
+void ButtonHandler::setGroups(const QVector<QVector<QWidget*>>& groups)
 {
-    m_vectorButtons = v;
-}
-
-void ButtonHandler::setExtraWidgets(const QVector<QWidget*>& v)
-{
-    m_extraWidgets = v;
+    m_groups.clear();
+    for (const auto& g : groups) {
+        if (!g.isEmpty()) {
+            m_groups << g;
+        }
+    }
+    auto* host = qobject_cast<QWidget*>(parent());
+    while (host && m_separators.size() < m_groups.size() - 1) {
+        auto* sep = new DockSeparator(host);
+        sep->hide();
+        m_separators << sep;
+    }
 }
 
 size_t ButtonHandler::size() const
 {
-    return m_vectorButtons.size();
+    size_t n = 0;
+    for (const auto& g : m_groups) {
+        n += g.size();
+    }
+    return n;
 }
 
 bool ButtonHandler::isVisible() const
@@ -121,11 +129,9 @@ void ButtonHandler::updateScreenRegions(const QRect& rect)
 QSize ButtonHandler::dockSize() const
 {
     const int b = GlobalValues::buttonBaseSize();
-    const int items = m_vectorButtons.size() + m_extraWidgets.size();
+    const int items = static_cast<int>(size());
     int width = 2 * kPadding + items * b + qMax(0, items - 1) * kSpacing;
-    if (!m_vectorButtons.isEmpty() && !m_extraWidgets.isEmpty()) {
-        width += kSepWidth;
-    }
+    width += qMax(0, static_cast<int>(m_groups.size()) - 1) * kSepWidth;
     return { width, b + 2 * kPadding };
 }
 
@@ -141,7 +147,7 @@ QRect ButtonHandler::regionFor(const QRect& selection) const
 
 void ButtonHandler::updatePosition(const QRect& selection)
 {
-    if (m_vectorButtons.isEmpty() && m_extraWidgets.isEmpty()) {
+    if (m_groups.isEmpty()) {
         return;
     }
     const QRect region = regionFor(selection);
@@ -174,21 +180,16 @@ void ButtonHandler::updatePosition(const QRect& selection)
     const int b = GlobalValues::buttonBaseSize();
     int cx = x + kPadding;
     const int cy = y + kPadding;
-    for (CaptureToolButton* btn : m_vectorButtons) {
-        btn->resize(b, b);
-        btn->move(cx, cy);
-        cx += b + kSpacing;
-    }
-    if (!m_vectorButtons.isEmpty() && !m_extraWidgets.isEmpty()) {
-        if (m_separator) {
-            m_separator->setGeometry(cx - kSpacing, cy, kSepWidth, b);
+    for (int g = 0; g < m_groups.size(); ++g) {
+        if (g > 0) {
+            m_separators[g - 1]->setGeometry(cx - kSpacing, cy, kSepWidth, b);
+            cx += kSepWidth;
         }
-        cx += kSepWidth;
-    }
-    for (QWidget* w : m_extraWidgets) {
-        w->resize(b, b);
-        w->move(cx, cy);
-        cx += b + kSpacing;
+        for (QWidget* w : m_groups[g]) {
+            w->resize(b, b);
+            w->move(cx, cy);
+            cx += b + kSpacing;
+        }
     }
 }
 
@@ -198,14 +199,13 @@ void ButtonHandler::hide()
     if (m_background) {
         m_background->hide();
     }
-    if (m_separator) {
-        m_separator->hide();
+    for (QWidget* sep : m_separators) {
+        sep->hide();
     }
-    for (CaptureToolButton* b : m_vectorButtons) {
-        b->hide();
-    }
-    for (QWidget* w : m_extraWidgets) {
-        w->hide();
+    for (const auto& g : m_groups) {
+        for (QWidget* w : g) {
+            w->hide();
+        }
     }
 }
 
@@ -219,16 +219,14 @@ void ButtonHandler::show()
         m_background->show();
         m_background->raise();
     }
-    if (m_separator && !m_extraWidgets.isEmpty()) {
-        m_separator->show();
-        m_separator->raise();
+    for (QWidget* sep : m_separators) {
+        sep->show();
+        sep->raise();
     }
-    for (CaptureToolButton* b : m_vectorButtons) {
-        b->show();
-        b->raise();
-    }
-    for (QWidget* w : m_extraWidgets) {
-        w->show();
-        w->raise();
+    for (const auto& g : m_groups) {
+        for (QWidget* w : g) {
+            w->show();
+            w->raise();
+        }
     }
 }

@@ -20,7 +20,7 @@ QIcon RectangleTool::icon(const QColor& background, bool inEditor) const
 }
 QString RectangleTool::name() const
 {
-    return tr("Rectangle");
+    return tr("Filled box");
 }
 
 CaptureTool::Type RectangleTool::type() const
@@ -30,7 +30,7 @@ CaptureTool::Type RectangleTool::type() const
 
 QString RectangleTool::description() const
 {
-    return tr("Set the Rectangle as the paint tool");
+    return tr("Filled box");
 }
 
 CaptureTool* RectangleTool::copy(QObject* parent)

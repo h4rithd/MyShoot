@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "screenshotsaver.h"
-#include "core/flameshotdaemon.h"
+#include "core/daemon.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
 #include "utils/desktopinfo.h"
@@ -11,7 +11,11 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QClipboard>
+#include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <QGuiApplication>
 #include <QImageWriter>
 #include <QMimeData>
@@ -66,11 +70,16 @@ public:
     }
 };
 
-// Converters must be created after QGuiApplication; the instance registers
-// itself globally and lives for the rest of the process.
+// Converters must be created after QGuiApplication. The instance registers
+// itself and Qt deletes it when the application ends, so it must be created
+// with new (a static object made Qt free it twice and crash on quit).
 void ensurePngUtiConverter()
 {
-    static PngUtiConverter converter;
+    static bool created = false;
+    if (!created) {
+        created = true;
+        new PngUtiConverter();
+    }
 }
 } // namespace
 #endif
@@ -214,4 +223,55 @@ bool saveToClipboardGnomeWorkaround(const QPixmap& pixmap, QWidget* keepAlive)
     });
 
     return true;
+}
+
+QString screenshotFolder()
+{
+    const QString custom = ConfigHandler().savePath().trimmed();
+    if (!custom.isEmpty() && QDir::isAbsolutePath(custom)) {
+        return QDir::cleanPath(custom);
+    }
+    QString pictures =
+      QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (pictures.isEmpty()) {
+        pictures = QDir::homePath();
+    }
+    return QDir(pictures).filePath(QStringLiteral("MyShoot"));
+}
+
+bool saveToFile(const QPixmap& capture, QString* savedPath)
+{
+    const QString folder = screenshotFolder();
+    if (!QDir().mkpath(folder)) {
+        AbstractLogger::error() << QObject::tr("Could not create %1").arg(folder);
+        return false;
+    }
+    const QString stamp = QDateTime::currentDateTime().toString(
+      QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
+    for (int n = 1; n < 1000; ++n) {
+        const QString name =
+          n == 1 ? QStringLiteral("MyShoot_%1.png").arg(stamp)
+                 : QStringLiteral("MyShoot_%1_%2.png").arg(stamp).arg(n);
+        QFile file(QDir(folder).filePath(name));
+        // NewOnly fails if the file exists, so nothing is ever overwritten.
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+            if (file.exists()) {
+                continue;
+            }
+            break;
+        }
+        QImageWriter writer(&file, "PNG");
+        if (!writer.write(capture.toImage())) {
+            file.close();
+            file.remove();
+            break;
+        }
+        if (savedPath) {
+            *savedPath = file.fileName();
+        }
+        return true;
+    }
+    AbstractLogger::error() << QObject::tr("Could not save the screenshot in %1")
+                                 .arg(folder);
+    return false;
 }

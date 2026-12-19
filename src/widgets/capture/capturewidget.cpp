@@ -12,12 +12,12 @@
 #include "capturewidget.h"
 #include "widgets/capture/colordot.h"
 #include "config/cacheutils.h"
-#include "core/flameshot.h"
+#include "core/controller.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
-#include "widgets/capture/colorpicker.h"
+#include "widgets/capture/hexcolorpicker.h"
 #include "widgets/capture/hovereventfilter.h"
 #include "widgets/capture/modificationcommand.h"
 #include "widgets/capture/notifierbox.h"
@@ -63,7 +63,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
   , m_toolWidget(nullptr)
   , m_panel(nullptr)
   , m_sidePanel(nullptr)
-  , m_colorPicker(nullptr)
+  , m_hexPicker(nullptr)
   , m_selection(nullptr)
   , m_magnifier(nullptr)
   , m_xywhDisplay(false)
@@ -204,8 +204,8 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
           m_context.screenshot, m_uiColor, m_config.squareMagnifier(), this);
     }
 
-    // Init color picker
-    m_colorPicker = new ColorPicker(this);
+    // Custom colour picker (opened from the toolbar, with 7 or right-click)
+    initHexPicker();
     // Init notification widget
     m_notifierBox = new NotifierBox(this);
     initPanel();
@@ -213,14 +213,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     // TODO: Make it more clear why this has moved. In Qt6 some timing related
     // to constructors / connect signals has changed so if initPanel is called
     // after the connect a SEGFAULT occurs
-    connect(m_colorPicker,
-            &ColorPicker::colorSelected,
-            this,
-            [this](const QColor& c) {
-                m_context.mousePos = mapFromGlobal(QCursor::pos());
-                setDrawColor(c);
-            });
-    m_colorPicker->hide();
 
     // Init tool size sigslots
     connect(this,
@@ -291,28 +283,21 @@ CaptureWidget::~CaptureWidget()
         lastRegion.setLeft(lastRegion.left() * scale);
         lastRegion.setRight(lastRegion.right() * scale);
         setLastRegion(lastRegion);
-        QRect geometry(m_context.selection);
-        geometry.setTopLeft(geometry.topLeft() + m_context.widgetOffset);
-        Flameshot::instance()->exportCapture(
+        // Selection in global, logical (not device pixel) coordinates.
+        QRect geometry = m_selection->geometry().normalized();
+        geometry.moveTopLeft(geometry.topLeft() + m_context.widgetOffset);
+        Controller::instance()->exportCapture(
           pixmap(), geometry, m_context.request);
     } else {
-        emit Flameshot::instance()->captureFailed();
+        emit Controller::instance()->captureFailed();
     }
 }
 
 void CaptureWidget::initButtons()
 {
-    auto allButtonTypes = CaptureToolButton::getIterableButtonTypes();
-    auto visibleButtonTypes = m_config.buttons();
-    // The accept action stays reachable through Enter, Ctrl+C, Esc and
-    // double-click, but MyShoot keeps it out of the toolbar.
-    visibleButtonTypes.removeOne(CaptureTool::TYPE_ACCEPT);
+    QVector<QWidget*> tools, undo, actions;
 
-    QVector<CaptureToolButton*> vectorButtons;
-
-    // Add all buttons but hide those that were disabled in the Interface config
-    // This will allow keyboard shortcuts for those buttons to work
-    for (CaptureTool::Type t : allButtonTypes) {
+    for (CaptureTool::Type t : CaptureToolButton::getIterableButtonTypes()) {
         auto* b = new CaptureToolButton(t, this);
         b->hide();
         // must be enabled for SelectionWidget's eventFilter to work correctly
@@ -321,51 +306,47 @@ void CaptureWidget::initButtons()
 
         switch (t) {
             case CaptureTool::TYPE_UNDO:
-            case CaptureTool::TYPE_REDO:
-                // nothing to do, just skip non-dynamic buttons with existing
-                // hard coded slots
+                undo << b;
                 break;
-            default:
-                // Set shortcuts for a tool
-                QString shortcut =
+            case CaptureTool::TYPE_PIN:
+            case CaptureTool::TYPE_SAVE:
+            case CaptureTool::TYPE_COPY:
+                // Their shortcuts are set in initShortcuts.
+                actions << b;
+                break;
+            default: {
+                tools << b;
+                const QString shortcut =
                   ConfigHandler().shortcut(QVariant::fromValue(t).toString());
-                if (!shortcut.isNull()) {
-                    auto shortcuts = newShortcut(shortcut, this, nullptr);
-                    for (auto* sc : shortcuts) {
+                if (!shortcut.isEmpty()) {
+                    for (auto* sc : newShortcut(shortcut, this, nullptr)) {
                         connect(sc, &QShortcut::activated, this, [=, this]() {
                             setState(b);
                         });
                     }
                 }
                 break;
+            }
         }
 
         m_tools[t] = b->tool();
-
         connect(b->tool(),
                 &CaptureTool::requestAction,
                 this,
                 &CaptureWidget::handleToolSignal);
-
-        if (visibleButtonTypes.contains(t)) {
+        connect(b,
+                &CaptureToolButton::pressedButtonLeftClick,
+                this,
+                &CaptureWidget::handleButtonLeftClick);
+        if (b->tool()->isSelectable()) {
             connect(b,
-                    &CaptureToolButton::pressedButtonLeftClick,
+                    &CaptureToolButton::pressedButtonRightClick,
                     this,
-                    &CaptureWidget::handleButtonLeftClick);
-
-            if (b->tool()->isSelectable()) {
-                connect(b,
-                        &CaptureToolButton::pressedButtonRightClick,
-                        this,
-                        &CaptureWidget::handleButtonRightClick);
-            }
-
-            vectorButtons << b;
+                    &CaptureWidget::handleButtonRightClick);
         }
     }
-    m_buttonHandler->setButtons(vectorButtons);
 
-    // Colour dots shown at the end of the dock
+    // Six fixed colours plus the custom slot
     QVector<QWidget*> dots;
     for (const QColor& c : ConfigHandler::userColors()) {
         auto* dot = new ColorDot(c, this);
@@ -373,20 +354,149 @@ void CaptureWidget::initButtons()
         dot->hide();
         makeChild(dot);
         connect(dot, &ColorDot::picked, this, [this](const QColor& color) {
+            closeHexPicker();
             setDrawColor(color);
         });
         m_colorDots << dot;
         dots << dot;
     }
-    m_buttonHandler->setExtraWidgets(dots);
+    m_customDot = new ColorDot(m_config.customColor(), this);
+    m_customDot->setCustom(true);
+    m_customDot->setAttribute(Qt::WA_NoMousePropagation);
+    m_customDot->hide();
+    makeChild(m_customDot);
+    connect(m_customDot, &ColorDot::picked, this, [this](const QColor& color) {
+        setDrawColor(color);
+        openHexPicker();
+    });
+    m_colorDots << m_customDot;
+    dots << m_customDot;
+
+    m_buttonHandler->setGroups({ tools, dots, undo, actions });
     updateColorDots();
 }
 
 void CaptureWidget::updateColorDots()
 {
+    bool matched = false;
     for (auto* dot : m_colorDots) {
-        dot->setSelected(dot->color() == m_context.color);
+        const bool selected = !matched && dot->color() == m_context.color;
+        matched = matched || selected;
+        dot->setSelected(selected);
     }
+}
+
+void CaptureWidget::initHexPicker()
+{
+    m_hexPicker = new HexColorPicker(this);
+    m_hexPicker->hide();
+    makeChild(m_hexPicker);
+    m_hexPicker->setRecent(recentColors());
+    connect(m_hexPicker,
+            &HexColorPicker::colorChanged,
+            this,
+            [this](const QColor& c) { setCustomColor(c, false); });
+    connect(m_hexPicker, &HexColorPicker::accepted, this, [this](const QColor& c) {
+        setCustomColor(c, true);
+        m_hexPicker->hide();
+        setFocus();
+    });
+    connect(m_hexPicker, &HexColorPicker::eyedropperRequested, this, [this]() {
+        m_hexPicker->hide();
+        m_eyedropper = true;
+        if (m_magnifier) {
+            m_magnifier->show();
+            m_magnifier->update();
+        }
+        setFocus();
+        updateCursor();
+    });
+}
+
+QVector<QColor> CaptureWidget::recentColors() const
+{
+    QVector<QColor> out;
+    for (const QString& hex :
+         ConfigHandler().recentColors().split(',', Qt::SkipEmptyParts)) {
+        const QColor c(hex.trimmed());
+        if (c.isValid() && !out.contains(c)) {
+            out << c;
+        }
+    }
+    return out;
+}
+
+void CaptureWidget::setCustomColor(const QColor& c, bool remember)
+{
+    if (!c.isValid()) {
+        return;
+    }
+    m_customDot->setColor(c);
+    setDrawColor(c);
+    if (remember) {
+        ConfigHandler config;
+        config.setCustomColor(c);
+        QVector<QColor> recent = recentColors();
+        recent.removeAll(c);
+        recent.prepend(c);
+        QStringList hex;
+        for (const QColor& r : recent.mid(0, 8)) {
+            hex << r.name(QColor::HexRgb).toUpper();
+        }
+        config.setRecentColors(hex.join(','));
+        m_hexPicker->setRecent(recent.mid(0, 8));
+    }
+}
+
+void CaptureWidget::openHexPicker()
+{
+    m_eyedropper = false;
+    m_hexPicker->setColor(m_customDot->color());
+    QRect anchor = m_customDot->isVisible()
+                     ? m_customDot->geometry()
+                     : QRect(m_context.mousePos, QSize(1, 1));
+    m_hexPicker->popupNear(anchor);
+    updateCursor();
+}
+
+bool CaptureWidget::closeHexPicker()
+{
+    bool wasOpen = false;
+    if (m_eyedropper) {
+        m_eyedropper = false;
+        wasOpen = true;
+    }
+    if (m_hexPicker && m_hexPicker->isVisible()) {
+        setCustomColor(m_hexPicker->color(), true);
+        m_hexPicker->hide();
+        setFocus();
+        wasOpen = true;
+    }
+    if (wasOpen) {
+        updateCursor();
+    }
+    return wasOpen;
+}
+
+/**
+ * Finish the capture with one of the toolbar actions. The image always goes
+ * to the clipboard; Save also writes a file and Pin keeps it on screen.
+ */
+void CaptureWidget::finishWith(CaptureRequest::ExportTask task)
+{
+    if (!hasValidSelection()) {
+        return;
+    }
+    closeHexPicker();
+    commitCurrentTool();
+    // Remove the dashed frame of a selected object before exporting.
+    if (m_panel->activeLayerIndex() >= 0) {
+        m_panel->setActiveLayer(-1);
+        drawToolsData(false);
+    }
+    m_context.request.addTask(task);
+    m_captureDone = true;
+    close();
 }
 
 bool CaptureWidget::hasValidSelection() const
@@ -403,10 +513,30 @@ bool CaptureWidget::hasValidSelection() const
 void CaptureWidget::copyAndClose()
 {
     if (hasValidSelection()) {
-        commitCurrentTool();
-        m_captureDone = true;
+        finishWith(CaptureRequest::COPY);
+    } else {
+        close();
     }
-    close();
+}
+
+void CaptureWidget::enterPressed()
+{
+    // Enter in the colour picker only confirms the colour.
+    if (m_hexPicker && m_hexPicker->isVisible()) {
+        closeHexPicker();
+        return;
+    }
+    copyAndClose();
+}
+
+void CaptureWidget::saveAndClose()
+{
+    finishWith(CaptureRequest::SAVE);
+}
+
+void CaptureWidget::pinAndClose()
+{
+    finishWith(CaptureRequest::PIN);
 }
 
 void CaptureWidget::handleButtonRightClick(CaptureToolButton* b)
@@ -464,15 +594,14 @@ void CaptureWidget::initHelpMessage()
 {
     QList<QPair<QString, QString>> keyMap;
     keyMap << std::pair(tr("Drag"), tr("Select an area"));
-    keyMap << std::pair(tr("Enter / Ctrl+C / Esc"),
-                        tr("Copy to clipboard and close"));
-    keyMap << std::pair(tr("Double-click"), tr("Copy to clipboard and close"));
+    keyMap << std::pair(tr("Enter / Ctrl+C"), tr("Copy and close"));
+    keyMap << std::pair(tr("Ctrl+S / Ctrl+P"), tr("Save / Pin to screen"));
     keyMap << std::pair(tr("Ctrl+Z / Ctrl+Shift+Z"), tr("Undo / Redo"));
+    keyMap << std::pair(tr("1 to 6, 7"), tr("Colours, custom colour"));
     keyMap << std::pair(tr("Mouse wheel"), tr("Change tool size"));
-    keyMap << std::pair(tr("Right click"), tr("Pick a colour"));
     keyMap << std::pair(ConfigHandler().shortcut("TYPE_TOGGLE_PANEL"),
                         tr("Tool options"));
-    keyMap << std::pair(tr("Esc with no selection"), tr("Close"));
+    keyMap << std::pair(tr("Esc"), tr("Copy and close (no selection: close)"));
 
     m_helpMessage = OverlayMessage::compileFromKeyMap(keyMap);
 }
@@ -505,8 +634,8 @@ void CaptureWidget::deleteToolWidgetOrClose()
 {
     if (m_panel->isVisible()) {
         m_panel->hide();
-    } else if (m_colorPicker && m_colorPicker->isVisible()) {
-        m_colorPicker->hide();
+    } else if (closeHexPicker()) {
+        // only closed the colour picker
     } else {
         // MyShoot: closing always copies the selection to the clipboard.
         copyAndClose();
@@ -730,30 +859,10 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     } else if (m_configError) {
         drawErrorMessage(ConfigHandler().errorMessage(), &painter);
     } else if (m_configErrorResolved) {
-        drawErrorMessage(tr("Configuration error resolved. Launch `myshoot "
-                            "gui` again to apply it."),
-                         &painter);
+        drawErrorMessage(
+          tr("Configuration error resolved. Start a new capture to apply it."),
+          &painter);
     }
-}
-
-void CaptureWidget::showColorPicker(const QPoint& pos)
-{
-    // Try to select new object if current pos out of active object
-    auto toolItem = activeToolObject();
-    if (!toolItem || (toolItem && !toolItem->boundingRect().contains(pos))) {
-        selectToolItemAtPos(pos);
-    }
-
-    // save current state for undo/redo stack
-    if (m_panel->activeLayerIndex() >= 0) {
-        m_captureToolObjectsBackup = m_captureToolObjects;
-    }
-
-    // Call color picker
-    m_colorPicker->move(pos.x() - m_colorPicker->width() / 2,
-                        pos.y() - m_colorPicker->height() / 2);
-    m_colorPicker->raise();
-    m_colorPicker->show();
 }
 
 bool CaptureWidget::startDrawObjectTool(const QPoint& pos)
@@ -824,8 +933,26 @@ void CaptureWidget::mousePressEvent(QMouseEvent* e)
     m_startMovePos = QPoint();
     m_mousePressedPos = e->pos();
     m_activeToolOffsetToMouseOnStart = QPoint();
-    if (m_colorPicker->isVisible()) {
-        updateCursor();
+    if (m_eyedropper) {
+        // Eyedropper: take the colour of the clicked pixel.
+        if (e->button() == Qt::LeftButton) {
+            const qreal dpr = m_context.screenshot.devicePixelRatio();
+            const QImage px =
+              m_context.origScreenshot
+                .copy(QRect((QPointF(e->pos()) * dpr).toPoint(), QSize(1, 1)))
+                .toImage();
+            if (!px.isNull()) {
+                m_hexPicker->setColor(px.pixelColor(0, 0));
+                setCustomColor(px.pixelColor(0, 0), false);
+            }
+        }
+        m_eyedropper = false;
+        openHexPicker();
+        return;
+    }
+    if (m_hexPicker->isVisible()) {
+        // A click outside the picker keeps the colour and closes it.
+        closeHexPicker();
         return;
     }
     // reset object selection if capture area selection is active
@@ -836,7 +963,8 @@ void CaptureWidget::mousePressEvent(QMouseEvent* e)
         if (m_activeTool && m_activeTool->editMode()) {
             return;
         }
-        showColorPicker(m_mousePressedPos);
+        m_context.mousePos = m_mousePressedPos;
+        openHexPicker();
         return;
     } else if (e->button() == Qt::LeftButton) {
         m_mouseIsClicked = true;
@@ -892,7 +1020,7 @@ void CaptureWidget::mouseDoubleClickEvent(QMouseEvent* event)
 void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
 {
     if (m_magnifier) {
-        if (!m_activeButton) {
+        if (!m_activeButton || m_eyedropper) {
             m_magnifier->show();
             m_magnifier->update();
         } else {
@@ -966,19 +1094,7 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
 
 void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && m_colorPicker->isVisible()) {
-        // Color picker
-        if (m_colorPicker->isVisible() && m_panel->activeLayerIndex() >= 0 &&
-            m_context.color.isValid()) {
-            pushObjectsStateToUndoStack();
-        }
-        m_colorPicker->setNewColor();
-        m_colorPicker->hide();
-        if (!m_context.color.isValid()) {
-            m_context.color = ConfigHandler().drawColor();
-            m_panel->show();
-        }
-    } else if (m_mouseIsClicked) {
+    if (m_mouseIsClicked) {
         if (m_activeTool) {
             // end draw/edit
             m_activeTool->drawEnd(m_context.mousePos);
@@ -1034,19 +1150,21 @@ void CaptureWidget::setToolSize(int size)
 
 void CaptureWidget::keyPressEvent(QKeyEvent* e)
 {
-    // If the key is a digit, change the tool size
-    bool ok;
-    int digit = e->text().toInt(&ok);
-    if (ok && ((e->modifiers() == Qt::NoModifier) ||
-               e->modifiers() == Qt::KeypadModifier)) { // digit received
-        m_toolSizeByKeyboard = 10 * m_toolSizeByKeyboard + digit;
-        setToolSize(m_toolSizeByKeyboard);
-        if (m_context.toolSize != m_toolSizeByKeyboard) {
-            // The tool size was out of range and was clipped by setToolSize
-            m_toolSizeByKeyboard = 0;
+    // 1 to 6 pick a toolbar colour, 7 opens the custom colour picker.
+    if (e->modifiers() == Qt::NoModifier ||
+        e->modifiers() == Qt::KeypadModifier) {
+        const int key = e->key();
+        if (key >= Qt::Key_1 && key <= Qt::Key_6) {
+            const auto colors = ConfigHandler::userColors();
+            closeHexPicker();
+            setDrawColor(colors.at(key - Qt::Key_1));
+            return;
         }
-    } else {
-        m_toolSizeByKeyboard = 0;
+        if (key == Qt::Key_7) {
+            setDrawColor(m_customDot->color());
+            openHexPicker();
+            return;
+        }
     }
 
     if (!m_selection->isVisible()) {
@@ -1164,12 +1282,13 @@ void CaptureWidget::initPanel()
     m_panel = new UtilityPanel(this);
     m_panel->hide();
     makeChild(m_panel);
+    constexpr int kPanelWidth = 300;
 #if defined(Q_OS_MACOS)
-    m_panel->setFixedWidth(static_cast<int>(m_colorPicker->width() * 1.5));
+    m_panel->setFixedWidth(kPanelWidth);
     m_panel->setFixedHeight(height());
 #else
     // Panel uses widget-local coordinates (parent-relative)
-    panelRect.setWidth(m_colorPicker->width() * 1.5);
+    panelRect.setWidth(kPanelWidth);
     m_panel->setGeometry(panelRect);
 #endif
     connect(m_panel,
@@ -1337,6 +1456,18 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
                 m_toolWidget->show();
                 m_toolWidget->setFocus();
             }
+            break;
+        case CaptureTool::REQ_UNDO:
+            undo();
+            break;
+        case CaptureTool::REQ_COPY:
+            copyAndClose();
+            break;
+        case CaptureTool::REQ_SAVE:
+            saveAndClose();
+            break;
+        case CaptureTool::REQ_PIN:
+            pinAndClose();
             break;
         case CaptureTool::REQ_COMMIT_CURRENT_TOOL: {
             const bool editingExistingTool =
@@ -1520,6 +1651,13 @@ void CaptureWidget::initShortcuts()
     newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_COPY")),
                 this,
                 SLOT(copyAndClose()));
+    newShortcut(QKeySequence(Qt::Key_Return), this, SLOT(enterPressed()));
+    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SAVE")),
+                this,
+                SLOT(saveAndClose()));
+    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_PIN")),
+                this,
+                SLOT(pinAndClose()));
 #if defined(Q_OS_MACOS)
     // Also accept the physical Control key on macOS.
     newShortcut(QKeySequence(Qt::MetaModifier | Qt::Key_C),
@@ -1610,7 +1748,9 @@ void CaptureWidget::updateSizeIndicator()
 
 void CaptureWidget::updateCursor()
 {
-    if (m_colorPicker && m_colorPicker->isVisible()) {
+    if (m_eyedropper) {
+        setCursor(Qt::CrossCursor);
+    } else if (m_hexPicker && m_hexPicker->isVisible()) {
         setCursor(Qt::ArrowCursor);
     } else if (m_activeButton != nullptr &&
                activeButtonToolType() != CaptureTool::TYPE_MOVESELECTION) {

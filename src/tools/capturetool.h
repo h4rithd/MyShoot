@@ -28,31 +28,24 @@ class CaptureTool : public QObject
     Q_OBJECT
 
 public:
-    // IMPORTANT:
-    //   Add new entries to the BOTTOM so existing user configurations don't get
-    //   messed up.
-    // ALSO NOTE:
-    //   When adding new types, don't forget to update:
-    //   - CaptureToolButton::iterableButtonTypes
-    //   - CaptureToolButton::buttonTypeOrder
+    // The values are stored in the user's config (tool sizes), so keep them
+    // stable when adding or removing entries.
     enum Type
     {
         NONE = -1,
+        TYPE_PENCIL = 0,
         TYPE_ARROW = 2,
         TYPE_SELECTION = 3,
         TYPE_RECTANGLE = 4,
+        TYPE_MARKER = 6,
         TYPE_MOVESELECTION = 8,
         TYPE_UNDO = 9,
         TYPE_COPY = 10,
+        TYPE_SAVE = 11,
         TYPE_PIXELATE = 15,
-        TYPE_REDO = 16,
+        TYPE_PIN = 17,
         TYPE_TEXT = 18,
         TYPE_CIRCLECOUNT = 19,
-        TYPE_SIZEINCREASE = 20,
-        TYPE_SIZEDECREASE = 21,
-        TYPE_INVERT = 22,
-        TYPE_ACCEPT = 23,
-        TYPE_CANCEL = 24,
     };
     Q_ENUM(Type);
 
@@ -66,7 +59,12 @@ public:
         // Instance this->widget()'s widget inside the editor under the mouse.
         REQ_ADD_CHILD_WIDGET,
         // Commit the active tool.
-        REQ_COMMIT_CURRENT_TOOL
+        REQ_COMMIT_CURRENT_TOOL,
+        // Toolbar actions.
+        REQ_UNDO,
+        REQ_COPY,
+        REQ_SAVE,
+        REQ_PIN
     };
 
     explicit CaptureTool(QObject* parent = nullptr)
@@ -74,8 +72,6 @@ public:
       , m_count(0)
       , m_editMode(false)
     {}
-
-;
 
     // Returns false when the tool is in an inconsistent state and shouldn't
     // be included in the tool undo/redo stack.
@@ -106,7 +102,7 @@ public:
     // Name displayed for the tool, this could be translated with tr()
     virtual QString name() const = 0;
     // Codename for the tool, this shouldn't change as it is used as ID
-    // for the tool in the internals of Flameshot
+    // for the tool in the internals of MyShoot
     virtual CaptureTool::Type type() const = 0;
     // Short description of the tool.
     virtual QString description() const = 0;
